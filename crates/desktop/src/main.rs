@@ -2,15 +2,16 @@
 
 mod cli;
 mod companion;
+mod file_dialog;
 mod icons;
 mod labels;
 mod links;
-mod settings_copy;
 #[cfg(test)]
 mod shots;
 mod stats_view;
 mod telemetry;
 mod updates;
+mod vault_view;
 mod win_dpi;
 
 use std::cell::{Cell, RefCell};
@@ -20,7 +21,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use clap::Parser;
-use hypatia_core::game_settings::{writes_blocked, Parts, SettingsCopy};
+use hypatia_core::game_settings::{writes_blocked, Parts, SettingsVault};
 use hypatia_core::remote::{start_remote_server_with_token, QrCodeVisual, RemoteServerHandle};
 use hypatia_core::settings::{
     HardwareSpec, PerformanceProfile, ProcessFootprint, ProcessMonitor, Settings, UiClockRate,
@@ -38,10 +39,10 @@ use tracing::info;
 use crate::cli::Cli;
 use crate::companion::Companion;
 use crate::labels::format_bytes;
-use crate::settings_copy::{ClientState, CopyStatus, SettingsCopyState};
 use crate::stats_view::StatsView;
 use crate::telemetry::{apply_telemetry_to_window, TelemetryUiState};
 use crate::updates::{InstallStep, UpdateState};
+use crate::vault_view::{ClientState, Preview, PreviewKey, VaultStatus, VaultView};
 
 slint::include_modules!();
 
@@ -102,9 +103,9 @@ struct Ui {
     update_retry: Timer,
     /// Set once an update is installed: `main` starts this executable after the window closes.
     restart_into: RefCell<Option<PathBuf>>,
-    /// Settings Copy: saved Game Settings Profiles, read and written only from its sheet.
-    settings_copy: Arc<SettingsCopy>,
-    copy_state: RefCell<SettingsCopyState>,
+    /// Settings Vault: entries saved on this PC; the client is read and written only from its page.
+    vault: Arc<SettingsVault>,
+    vault_view: RefCell<VaultView>,
 }
 
 impl Ui {
@@ -161,8 +162,8 @@ impl Ui {
             .as_ref()
             .map_or(0, |h| h.connected_clients() as i32);
         self.main.set_remote_clients(clients);
-        if self.main.get_settings_copy_open() {
-            self.push_settings_copy_view();
+        if self.main.get_vault_open() {
+            self.push_vault();
         }
         self.sync_phase_clock();
     }
@@ -719,16 +720,17 @@ impl Ui {
         }
     }
 
-    // --- Settings Copy ---------------------------------------------------------------------
+    // --- Settings Vault --------------------------------------------------------------------
 
-    fn open_settings_copy(&self) {
-        self.copy_state.borrow_mut().status = None;
-        self.main.set_settings_copy_confirm(SharedString::new());
-        self.main.set_settings_copy_open(true);
-        self.push_settings_copy_view();
+    fn open_vault(&self) {
+        self.main.set_stats_open(false);
+        self.main.set_vault_open(true);
+        self.vault_view.borrow_mut().status = None;
+        self.push_vault();
     }
 
-    fn push_settings_copy_view(&self) {
+    /// The signed-in Riot ID and whether the vault may read and write the client now.
+    fn vault_client(&self) -> (String, ClientState) {
         let demo = self.app.is_demo_active();
         let summary = self.app.get_summary();
         let account = summary
@@ -747,79 +749,257 @@ impl Ui {
         } else {
             ClientState::Ready
         };
-        let profiles = self.settings_copy.profiles(demo);
-        let view = self
-            .copy_state
-            .borrow()
-            .view(&profiles, &account, client, self.app.lang());
-        self.main.set_settings_copy(view);
+        (account, client)
     }
 
-    /// Runs a Settings Copy job off the UI thread, then shows its outcome.
-    fn run_settings_copy<F>(&self, job: impl FnOnce(Arc<SettingsCopy>, AppState) -> F + 'static)
-    where
-        F: std::future::Future<Output = CopyStatus> + Send + 'static,
-    {
-        if self.copy_state.borrow().busy {
-            return;
-        }
-        {
-            let mut state = self.copy_state.borrow_mut();
-            state.busy = true;
-            state.status = None;
-        }
-        self.push_settings_copy_view();
-        let fut = job(self.settings_copy.clone(), self.app.clone());
+    /// Repaints the vault page, starting a preview read when the selection or the account moved.
+    fn push_vault(&self) {
+        let demo = self.app.is_demo_active();
+        let (account, client) = self.vault_client();
+        let entries = self.vault.entries(demo);
+        let frame = {
+            let mut view = self.vault_view.borrow_mut();
+            view.settle_selection(&entries, &account);
+            let key = view.preview_key(&entries, &account, client);
+            if view.needs_preview(&key) {
+                if let Some(key) = key {
+                    view.preview = Preview::Loading(key.clone());
+                    self.start_vault_preview(key);
+                }
+            }
+            view.frame(&entries, &account, client, self.app.lang())
+        };
+        vault_view::show(&self.main.global::<VaultBridge>(), frame);
+    }
+
+    /// Reads the signed-in account's settings off the UI thread to list what an apply changes.
+    fn start_vault_preview(&self, key: PreviewKey) {
+        let vault = self.vault.clone();
+        let app = self.app.clone();
+        let parts = Parts {
+            game: key.parts.0,
+            input: key.parts.1,
+        };
         self.rt.spawn(async move {
-            let status = fut.await;
+            let result = vault.preview(&app, key.id, parts).await;
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
                     {
-                        let mut state = ui.copy_state.borrow_mut();
-                        state.busy = false;
-                        state.status = Some(status);
+                        let mut view = ui.vault_view.borrow_mut();
+                        if view.preview != Preview::Loading(key.clone()) {
+                            return;
+                        }
+                        view.preview = match result {
+                            Ok(list) => Preview::Ready(key, list),
+                            Err(err) => Preview::Failed(key, err),
+                        };
                     }
-                    ui.push_settings_copy_view();
+                    ui.push_vault();
                 });
             });
         });
     }
 
-    fn save_game_settings(&self) {
-        self.run_settings_copy(|copy, app| async move {
-            match copy.save_current(&app).await {
-                Ok(profile) => CopyStatus::Saved {
-                    account: profile.account,
-                },
-                Err(err) => CopyStatus::Failed(err),
+    /// Runs a vault job that talks to the client off the UI thread, then shows its outcome and
+    /// selects the entry it names.
+    fn run_vault_job<F>(&self, job: impl FnOnce(Arc<SettingsVault>, AppState) -> F + 'static)
+    where
+        F: std::future::Future<Output = (VaultStatus, Option<u64>)> + Send + 'static,
+    {
+        if !self.begin_vault_job() {
+            return;
+        }
+        let fut = job(self.vault.clone(), self.app.clone());
+        self.rt.spawn(async move {
+            let (status, select) = fut.await;
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ui(|ui| ui.finish_vault_job(Some(status), select));
+            });
+        });
+    }
+
+    fn begin_vault_job(&self) -> bool {
+        let mut view = self.vault_view.borrow_mut();
+        if view.busy {
+            return false;
+        }
+        view.busy = true;
+        view.status = None;
+        drop(view);
+        self.push_vault();
+        true
+    }
+
+    /// `status` `None`: the player cancelled a file dialog.
+    fn finish_vault_job(&self, status: Option<VaultStatus>, select: Option<u64>) {
+        {
+            let mut view = self.vault_view.borrow_mut();
+            view.busy = false;
+            view.status = status;
+            // Whatever ran may have changed the account's settings: read them again.
+            view.stamp += 1;
+            if select.is_some() {
+                view.selected = select;
+            }
+        }
+        self.push_vault();
+    }
+
+    fn save_vault_account(&self) {
+        self.run_vault_job(|vault, app| async move {
+            match vault.save_account(&app).await {
+                Ok(saved) => (
+                    VaultStatus::Saved {
+                        account: saved.entry.account.clone(),
+                        updated: saved.updated,
+                    },
+                    Some(saved.entry.id),
+                ),
+                Err(err) => (VaultStatus::Failed(err), None),
             }
         });
     }
 
-    /// Writes a profile over the signed-in account, on the player's confirmed click.
-    fn apply_game_settings(&self, id: &str, game: bool, input: bool) {
+    fn save_vault_new(&self) {
+        self.run_vault_job(|vault, app| async move {
+            match vault.save_new(&app).await {
+                Ok(entry) => (VaultStatus::SavedNew, Some(entry.id)),
+                Err(err) => (VaultStatus::Failed(err), None),
+            }
+        });
+    }
+
+    /// Writes an entry over the signed-in account, on the player's confirmed click.
+    fn apply_vault_entry(&self, id: &str, game: bool, input: bool) {
         let Ok(id) = id.parse::<u64>() else {
             return;
         };
-        info!("Applying a saved game settings profile to the signed-in account");
-        self.run_settings_copy(move |copy, app| async move {
-            match copy.apply(&app, id, Parts { game, input }).await {
-                Ok(outcome) => CopyStatus::Applied(outcome),
-                Err(err) => CopyStatus::Failed(err),
+        info!("Applying a Settings Vault entry to the signed-in account");
+        self.run_vault_job(move |vault, app| async move {
+            match vault.apply(&app, id, Parts { game, input }).await {
+                Ok(outcome) => (VaultStatus::Applied(outcome), None),
+                Err(err) => (VaultStatus::Failed(err), None),
             }
         });
     }
 
-    fn delete_game_settings(&self, id: &str) {
-        if self.copy_state.borrow().busy {
+    fn select_vault_entry(&self, id: &str) {
+        if let Ok(id) = id.parse::<u64>() {
+            self.vault_view.borrow_mut().selected = Some(id);
+            self.push_vault();
+        }
+    }
+
+    fn search_vault(&self, text: &str) {
+        self.vault_view.borrow_mut().search = text.to_string();
+        self.push_vault();
+    }
+
+    fn vault_parts_changed(&self) {
+        let bridge = self.main.global::<VaultBridge>();
+        self.vault_view.borrow_mut().parts = Parts {
+            game: bridge.get_apply_game(),
+            input: bridge.get_apply_input(),
+        };
+        self.push_vault();
+    }
+
+    fn rename_vault_entry(&self, id: &str, name: &str) {
+        let Ok(id) = id.parse::<u64>() else {
+            return;
+        };
+        let demo = self.app.is_demo_active();
+        if self.vault.rename(demo, id, name) {
+            let clean = self.vault.get(demo, id).map(|e| e.name).unwrap_or_default();
+            self.main
+                .global::<VaultBridge>()
+                .set_name_draft(clean.into());
+            self.vault_view.borrow_mut().status = Some(VaultStatus::Renamed);
+        }
+        self.push_vault();
+    }
+
+    fn delete_vault_entry(&self, id: &str) {
+        if self.vault_view.borrow().busy {
             return;
         }
         if let Ok(id) = id.parse::<u64>() {
-            if self.settings_copy.delete(self.app.is_demo_active(), id) {
-                self.copy_state.borrow_mut().status = Some(CopyStatus::Deleted);
+            if self.vault.delete(self.app.is_demo_active(), id) {
+                let mut view = self.vault_view.borrow_mut();
+                view.status = Some(VaultStatus::Deleted);
+                view.selected = None;
             }
         }
-        self.push_settings_copy_view();
+        self.push_vault();
+    }
+
+    /// Asks where to export `ids` (all entries when empty), then writes the file.
+    fn export_vault(&self, ids: Vec<u64>) {
+        let demo = self.app.is_demo_active();
+        let label = match ids.as_slice() {
+            [id] => self
+                .vault
+                .get(demo, *id)
+                .map(|e| if e.name.is_empty() { e.account } else { e.name })
+                .unwrap_or_default(),
+            _ => "vault".to_string(),
+        };
+        let stem = file_dialog::file_stem(&label);
+        let default_name = if stem.is_empty() {
+            "hypatia-settings.json".to_string()
+        } else {
+            format!("hypatia-settings-{stem}.json")
+        };
+        let title = self
+            .app
+            .lang()
+            .pick("Export game settings", "Exporter les réglages de jeu")
+            .to_string();
+        let owner = file_dialog::owner_of(self.main.window());
+        if !self.begin_vault_job() {
+            return;
+        }
+        let vault = self.vault.clone();
+        std::thread::spawn(move || {
+            let status =
+                file_dialog::save_path(owner, &title, &default_name).map(|path| {
+                    match vault.export(demo, &ids, &path) {
+                        Ok(count) => VaultStatus::Exported {
+                            count,
+                            path: path.display().to_string(),
+                        },
+                        Err(err) => VaultStatus::Failed(err),
+                    }
+                });
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ui(|ui| ui.finish_vault_job(status, None));
+            });
+        });
+    }
+
+    /// Asks for an export file, then adds its entries to the vault.
+    fn import_vault(&self) {
+        let demo = self.app.is_demo_active();
+        let title = self
+            .app
+            .lang()
+            .pick("Import game settings", "Importer des réglages de jeu")
+            .to_string();
+        let owner = file_dialog::owner_of(self.main.window());
+        if !self.begin_vault_job() {
+            return;
+        }
+        let vault = self.vault.clone();
+        std::thread::spawn(move || {
+            let status =
+                file_dialog::open_path(owner, &title).map(|path| match vault.import(demo, &path) {
+                    Ok(outcome) => VaultStatus::Imported(outcome),
+                    Err(err) => VaultStatus::Failed(err),
+                });
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ui(|ui| ui.finish_vault_job(status, None));
+            });
+        });
     }
 
     // --- Telemetry Lab GET tester --------------------------------------------------------
@@ -1134,15 +1314,27 @@ fn wire_callbacks(ui: &Rc<Ui>) {
     main.on_answer_update_check(|check| with_ui(|ui| ui.answer_update_check(check)));
     main.on_install_update(|| with_ui(|ui| ui.install_update()));
 
-    main.on_open_settings_copy(|| with_ui(|ui| ui.open_settings_copy()));
-    main.on_save_game_settings(|| with_ui(|ui| ui.save_game_settings()));
-    main.on_apply_game_settings(|id, game, input| {
-        with_ui(|ui| ui.apply_game_settings(&id, game, input))
+    main.on_open_vault(|| with_ui(|ui| ui.open_vault()));
+    let vault = main.global::<VaultBridge>();
+    vault.on_select(|id| with_ui(|ui| ui.select_vault_entry(&id)));
+    vault.on_search_edited(|text| with_ui(|ui| ui.search_vault(&text)));
+    vault.on_parts_changed(|| with_ui(|ui| ui.vault_parts_changed()));
+    vault.on_save_account(|| with_ui(|ui| ui.save_vault_account()));
+    vault.on_save_new(|| with_ui(|ui| ui.save_vault_new()));
+    vault.on_rename(|id, name| with_ui(|ui| ui.rename_vault_entry(&id, &name)));
+    vault.on_delete(|id| with_ui(|ui| ui.delete_vault_entry(&id)));
+    vault.on_apply(|id, game, input| with_ui(|ui| ui.apply_vault_entry(&id, game, input)));
+    vault.on_export_one(|id| {
+        if let Ok(id) = id.parse::<u64>() {
+            with_ui(|ui| ui.export_vault(vec![id]));
+        }
     });
-    main.on_delete_game_settings(|id| with_ui(|ui| ui.delete_game_settings(&id)));
+    vault.on_export_all(|| with_ui(|ui| ui.export_vault(Vec::new())));
+    vault.on_import(|| with_ui(|ui| ui.import_vault()));
 
     main.on_open_stats(|| {
         with_ui(|ui| {
+            ui.main.set_vault_open(false);
             ui.main.set_stats_open(true);
             ui.update_stats(|_, _| {});
         })
@@ -1280,8 +1472,8 @@ fn main() {
         update_clock: Timer::default(),
         update_retry: Timer::default(),
         restart_into: RefCell::new(None),
-        settings_copy: Arc::new(SettingsCopy::open(Some(SettingsCopy::default_path()))),
-        copy_state: RefCell::default(),
+        vault: Arc::new(SettingsVault::open(Some(SettingsVault::default_path()))),
+        vault_view: RefCell::default(),
     });
     UI.with(|slot| *slot.borrow_mut() = Some(ui.clone()));
     wire_callbacks(&ui);

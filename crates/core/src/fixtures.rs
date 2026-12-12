@@ -19,7 +19,7 @@ use crate::redaction::SecretVault;
 use crate::store::EventStore;
 use crate::AppState;
 
-/// Game settings and hotkeys of the demo account, for Settings Copy in demo mode.
+/// Game settings and hotkeys of the demo account, for the Settings Vault in demo mode.
 pub fn demo_game_settings() -> (
     crate::game_settings::SettingsSections,
     crate::game_settings::SettingsSections,
@@ -39,6 +39,53 @@ pub fn demo_game_settings() -> (
         crate::game_settings::sections_from_value(&game).unwrap_or_default(),
         crate::game_settings::sections_from_value(&input).unwrap_or_default(),
     )
+}
+
+/// The demo Settings Vault: the demo account's own entry, a second account with louder sound
+/// and smart casts off, a named ARAM setup, and one backup. Demo identities only.
+pub fn demo_vault_entries() -> Vec<crate::game_settings::VaultEntry> {
+    use crate::game_settings::VaultEntry;
+    let (game, input) = demo_game_settings();
+    let base = 1_765_540_000;
+    let mut louder = game.clone();
+    if let Some(volume) = louder.get_mut("Volume") {
+        volume.insert("MasterVolume".into(), json!(0.8));
+        volume.insert("MusicVolume".into(), json!(0.25));
+    }
+    let mut no_smart = input.clone();
+    if let Some(quick) = no_smart.get_mut("Quickbinds") {
+        for value in quick.values_mut() {
+            *value = json!(false);
+        }
+    }
+    let mut aram = game.clone();
+    if let Some(hud) = aram.get_mut("HUD") {
+        hud.insert("CameraLockMode".into(), json!(1));
+        hud.insert("GlobalScale".into(), json!(0.6));
+    }
+    let entry = |id: u64, name: &str, account: &str, follows: bool, backup: bool| VaultEntry {
+        id,
+        name: name.into(),
+        account: account.into(),
+        saved_at: base + id as i64 * 900,
+        backup,
+        follows_account: follows,
+        game: game.clone(),
+        input: input.clone(),
+    };
+    vec![
+        entry(4, "", "HypatiaObserver#EUW", true, false),
+        VaultEntry {
+            game: louder,
+            input: no_smart,
+            ..entry(3, "", "Second Demo#EUW", true, false)
+        },
+        VaultEntry {
+            game: aram,
+            ..entry(2, "ARAM setup", "HypatiaObserver#EUW", false, false)
+        },
+        entry(1, "", "Second Demo#EUW", false, true),
+    ]
 }
 
 /// Populates the catalog with known default endpoints for demo mode.

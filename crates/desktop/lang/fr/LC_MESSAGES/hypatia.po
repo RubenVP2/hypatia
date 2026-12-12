@@ -1986,85 +1986,177 @@ msgid "Asks GitHub at launch and twice a day whether a newer Hypatia is out. Sen
 msgstr "Demande à GitHub au démarrage et deux fois par jour si une nouvelle version d'Hypatia est sortie. N'envoie rien sur vous ; n'installe que sur votre clic."
 
 msgctxt "MainWindow"
-msgid "Copy settings"
-msgstr "Copie des réglages"
+msgid "Settings vault"
+msgstr "Coffre des réglages"
 
-msgctxt "MainWindow"
-msgid "COPY GAME SETTINGS"
-msgstr "COPIER LES RÉGLAGES DE JEU"
+msgctxt "VaultRow"
+msgid "SIGNED IN"
+msgstr "CONNECTÉ"
 
-msgctxt "MainWindow"
-msgid "Signed in as {0}"
-msgstr "Connecté en tant que {0}"
-
-msgctxt "MainWindow"
-msgid "No League account signed in"
-msgstr "Aucun compte League connecté"
-
-msgctxt "MainWindow"
-msgid "Save the game settings and hotkeys of the account you are signed in with, sign in with another account, then apply them there. Screen resolution and window mode stay with this PC."
-msgstr "Enregistrez les réglages de jeu et les raccourcis du compte connecté, connectez-vous avec un autre compte, puis appliquez-les. La résolution et le mode d'affichage restent ceux de ce PC."
-
-msgctxt "MainWindow"
-msgid "Working…"
-msgstr "En cours…"
-
-msgctxt "MainWindow"
-msgid "Save this account's settings"
-msgstr "Enregistrer les réglages de ce compte"
-
-msgctxt "MainWindow"
-msgid "WHAT TO APPLY"
-msgstr "À APPLIQUER"
-
-msgctxt "MainWindow"
-msgid "Game settings"
-msgstr "Réglages de jeu"
-
-msgctxt "MainWindow"
-msgid "Interface, sound, camera and gameplay options."
-msgstr "Interface, son, caméra et options de jeu."
-
-msgctxt "MainWindow"
-msgid "Hotkeys"
-msgstr "Raccourcis"
-
-msgctxt "MainWindow"
-msgid "Spells, items, pings, camera and shop keys."
-msgstr "Touches des sorts, objets, signaux, caméra et boutique."
-
-msgctxt "MainWindow"
-msgid "SAVED PROFILES"
-msgstr "PROFILS ENREGISTRÉS"
-
-msgctxt "MainWindow"
-msgid "Nothing saved yet."
-msgstr "Rien d'enregistré pour l'instant."
-
-msgctxt "MainWindow"
+msgctxt "VaultRow"
 msgid "BACKUP"
 msgstr "SAUVEGARDE"
 
-msgctxt "MainWindow"
-msgid "Apply here"
-msgstr "Appliquer ici"
+msgctxt "SearchBox"
+msgid "Search a name or an account"
+msgstr "Chercher un nom ou un compte"
 
-msgctxt "MainWindow"
-msgid "Delete"
-msgstr "Supprimer"
+msgctxt "VaultList"
+msgid "ENTRIES ({0})"
+msgstr "ENTRÉES ({0})"
 
-msgctxt "MainWindow"
-msgid "Replace the settings of {0} with this profile? Its current settings are saved first, so you can go back to them."
-msgstr "Remplacer les réglages de {0} par ce profil ? Ses réglages actuels sont d'abord enregistrés pour pouvoir y revenir."
+msgctxt "VaultList"
+msgid "Nothing saved yet. Sign in to an account and save it: its settings land here."
+msgstr "Rien d'enregistré pour l'instant. Connectez-vous à un compte et enregistrez-le : ses réglages arrivent ici."
 
-msgctxt "MainWindow"
-msgid "Replace the settings of the signed-in account with this profile? Its current settings are saved first, so you can go back to them."
-msgstr "Remplacer les réglages du compte connecté par ce profil ? Ses réglages actuels sont d'abord enregistrés pour pouvoir y revenir."
+msgctxt "VaultList"
+msgid "No entry matches this search."
+msgstr "Aucune entrée ne correspond à cette recherche."
 
-msgctxt "MainWindow"
+msgctxt "VaultList"
+msgid "BACKUPS"
+msgstr "SAUVEGARDES"
+
+msgctxt "VaultList"
+msgid "Taken before each apply, the five most recent."
+msgstr "Prises avant chaque application, les cinq plus récentes."
+
+msgctxt "VaultDetail"
+msgid "Pick an entry"
+msgstr "Choisissez une entrée"
+
+msgctxt "VaultDetail"
+msgid "Its settings, what applying it would change on the account signed in, and its actions show here."
+msgstr "Ses réglages, ce que l'appliquer changerait sur le compte connecté et ses actions s'affichent ici."
+
+msgctxt "VaultDetail"
+msgid "NAME"
+msgstr "NOM"
+
+msgctxt "VaultDetail"
+msgid "Give it a name"
+msgstr "Donnez-lui un nom"
+
+msgctxt "VaultDetail"
+msgid "Entry name"
+msgstr "Nom de l'entrée"
+
+msgctxt "VaultDetail"
+msgid "Rename"
+msgstr "Renommer"
+
+msgctxt "VaultDetail"
+msgid "Saved from {0} · {1}"
+msgstr "Enregistré depuis {0} · {1}"
+
+msgctxt "VaultDetail"
+msgid "WHAT TO APPLY"
+msgstr "À APPLIQUER"
+
+msgctxt "VaultDetail"
+msgid "Game settings"
+msgstr "Réglages de jeu"
+
+msgctxt "VaultDetail"
+msgid "Interface, sound, camera and gameplay options."
+msgstr "Options d'interface, de son, de caméra et de jeu."
+
+msgctxt "VaultDetail"
+msgid "Hotkeys"
+msgstr "Raccourcis"
+
+msgctxt "VaultDetail"
+msgid "Spells, items, pings, camera and shop keys."
+msgstr "Touches des sorts, objets, pings, caméra et boutique."
+
+msgctxt "VaultDetail"
+msgid "WHAT CHANGES ON {0}"
+msgstr "CE QUI CHANGE SUR {0}"
+
+msgctxt "VaultDetail"
+msgid "WHAT CHANGES"
+msgstr "CE QUI CHANGE"
+
+msgctxt "VaultDetail"
+msgid "Reading the account's current settings…"
+msgstr "Lecture des réglages actuels du compte…"
+
+msgctxt "VaultDetail"
+msgid "and {0} more"
+msgstr "et {0} de plus"
+
+msgctxt "VaultDetail"
+msgid "Apply to {0}"
+msgstr "Appliquer à {0}"
+
+msgctxt "VaultDetail"
+msgid "Apply to the account signed in"
+msgstr "Appliquer au compte connecté"
+
+msgctxt "VaultDetail"
+msgid "Replace the settings of {0} with this entry? Its current settings are kept as a backup first, so you can go back to them."
+msgstr "Remplacer les réglages de {0} par cette entrée ? Ses réglages actuels sont d'abord gardés en sauvegarde, pour pouvoir y revenir."
+
+msgctxt "VaultDetail"
+msgid "Replace the settings of the account signed in with this entry? Its current settings are kept as a backup first, so you can go back to them."
+msgstr "Remplacer les réglages du compte connecté par cette entrée ? Ses réglages actuels sont d'abord gardés en sauvegarde, pour pouvoir y revenir."
+
+msgctxt "VaultDetail"
 msgid "Apply"
 msgstr "Appliquer"
 
-msgctxt "MainWindow"
+msgctxt "VaultDetail"
 msgid "Cancel"
 msgstr "Annuler"
+
+msgctxt "VaultDetail"
+msgid "Export…"
+msgstr "Exporter…"
+
+msgctxt "VaultDetail"
+msgid "Delete"
+msgstr "Supprimer"
+
+msgctxt "VaultDetail"
+msgid "Delete this entry from the vault? This cannot be undone, unless you exported it."
+msgstr "Supprimer cette entrée du coffre ? C'est définitif, sauf si vous l'avez exportée."
+
+msgctxt "VaultPage"
+msgid "SETTINGS VAULT"
+msgstr "COFFRE DES RÉGLAGES"
+
+msgctxt "VaultPage"
+msgid "Game settings and hotkeys of your accounts, kept on this PC. Apply any of them to the account signed in. Screen resolution and window mode stay with the PC."
+msgstr "Réglages de jeu et raccourcis de vos comptes, gardés sur ce PC. Appliquez-en un au compte connecté. La résolution et le mode d'affichage restent propres au PC."
+
+msgctxt "VaultPage"
+msgid "Import…"
+msgstr "Importer…"
+
+msgctxt "VaultPage"
+msgid "Export all…"
+msgstr "Tout exporter…"
+
+msgctxt "VaultPage"
+msgid "SIGNED IN"
+msgstr "CONNECTÉ"
+
+msgctxt "VaultPage"
+msgid "No League account signed in"
+msgstr "Aucun compte League connecté"
+
+msgctxt "VaultPage"
+msgid "Working…"
+msgstr "En cours…"
+
+msgctxt "VaultPage"
+msgid "Update its entry"
+msgstr "Mettre à jour son entrée"
+
+msgctxt "VaultPage"
+msgid "Save this account"
+msgstr "Enregistrer ce compte"
+
+msgctxt "VaultPage"
+msgid "Save as a new entry"
+msgstr "Enregistrer comme nouvelle entrée"

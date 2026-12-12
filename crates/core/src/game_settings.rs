@@ -1,13 +1,16 @@
-//! Settings Copy: carries League's in-game settings and hotkeys from one account to another.
+//! Settings Vault: League's in-game settings and hotkeys of any number of accounts, saved on this
+//! PC and applied to whichever account is signed in.
 //!
 //! Riot keeps them per account, in the cloud, and the client hands them over through
 //! `/lol-game-settings/v1/{game,input}-settings`. Saving reads both blocks of the signed-in
-//! account (read-only `GET`) into a [`GameSettingsProfile`] kept in `game_settings.json` beside
-//! Hypatia's settings. Applying writes one back, on the player's click, through a closed set of
-//! three calls ([`write_calls`]): `PATCH` of each block, then `POST /lol-game-settings/v1/save`.
-//! Before any write the target account's own settings are saved as a backup profile, so an
-//! apply can always be undone. Screen resolution and window mode are not part of these blocks:
-//! they stay with the PC (`game.cfg`).
+//! account (read-only `GET`) into a [`VaultEntry`] kept in `game_settings.json` beside Hypatia's
+//! settings: the entry that follows that account is refreshed, or created, and extra named
+//! entries can be kept beside it. Applying writes an entry back, on the player's confirmed click,
+//! through a closed set of three calls ([`write_calls`]): `PATCH` of each block, then
+//! `POST /lol-game-settings/v1/save`. Before any write the target account's own settings are kept
+//! as a backup entry, so an apply can always be undone. Entries travel between PCs as an export
+//! file ([`export_bytes`], [`parse_import`]). Screen resolution and window mode are not part of
+//! these blocks: they stay with the PC (`game.cfg`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -32,42 +35,53 @@ pub const SAVE_PATH: &str = "/lol-game-settings/v1/save";
 /// `true` once the client has loaded the signed-in account's settings.
 pub const READY_PATH: &str = "/lol-game-settings/v1/ready";
 
-/// Profiles kept in total; the oldest go first.
-pub const MAX_PROFILES: usize = 30;
-/// Automatic backups kept among them.
+/// Entries kept, backups aside; saving more drops the oldest.
+pub const MAX_ENTRIES: usize = 100;
+/// Automatic backups kept.
 pub const MAX_BACKUPS: usize = 5;
+/// Longest entry name, in characters.
+pub const MAX_NAME_CHARS: usize = 48;
+/// `format` field of an export file.
+pub const EXPORT_FORMAT: &str = "hypatia-settings-vault";
+const EXPORT_VERSION: u32 = 1;
+const MAX_IMPORT_BYTES: u64 = 4 * 1024 * 1024;
 
 const MAX_SECTIONS: usize = 64;
 const MAX_KEYS_PER_SECTION: usize = 512;
-const MAX_NAME_LEN: usize = 96;
+const MAX_KEY_LEN: usize = 96;
 const MAX_STRING_LEN: usize = 512;
 
 /// One block of League settings: section name to `key → scalar value`.
 pub type SettingsSections = BTreeMap<String, BTreeMap<String, Value>>;
 
-/// A saved copy of one account's game settings and hotkeys.
+/// One saved set of game settings and hotkeys.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct GameSettingsProfile {
-    /// Unique, from the save time in milliseconds.
+pub struct VaultEntry {
+    /// Unique, from the creation time in milliseconds.
     pub id: u64,
+    /// Name the player gave it; empty shows the account instead.
+    #[serde(default)]
+    pub name: String,
     /// Riot ID (`Name#TAG`) of the account it was saved from; empty when unknown.
     #[serde(default)]
     pub account: String,
-    /// Unix seconds.
+    /// Unix seconds of the last save.
     pub saved_at: i64,
-    /// Saved by Hypatia just before another profile was applied over this account.
+    /// Saved by Hypatia just before another entry was applied over this account.
     #[serde(default)]
     pub backup: bool,
+    /// The entry that "Save" refreshes for its account. Extra named entries do not follow it.
+    #[serde(default)]
+    pub follows_account: bool,
     #[serde(default)]
     pub game: SettingsSections,
     #[serde(default)]
     pub input: SettingsSections,
 }
 
-impl GameSettingsProfile {
+impl VaultEntry {
     /// Number of individual settings in the game block and in the hotkey block.
     pub fn counts(&self) -> (usize, usize) {
-        let count = |s: &SettingsSections| s.values().map(BTreeMap::len).sum();
         (count(&self.game), count(&self.input))
     }
 
@@ -75,6 +89,18 @@ impl GameSettingsProfile {
     pub fn saved_label(&self) -> String {
         format_utc(self.saved_at)
     }
+
+    /// True when `query` (case ignored) appears in the name or the account.
+    pub fn matches(&self, query: &str) -> bool {
+        let query = query.trim().to_lowercase();
+        query.is_empty()
+            || self.name.to_lowercase().contains(&query)
+            || self.account.to_lowercase().contains(&query)
+    }
+}
+
+fn count(sections: &SettingsSections) -> usize {
+    sections.values().map(BTreeMap::len).sum()
 }
 
 /// Which blocks an apply writes.
@@ -95,6 +121,14 @@ impl Parts {
     }
 }
 
+/// What a save did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveOutcome {
+    pub entry: VaultEntry,
+    /// The account's existing entry was refreshed rather than a new one created.
+    pub updated: bool,
+}
+
 /// What an apply did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyOutcome {
@@ -106,25 +140,55 @@ pub struct ApplyOutcome {
     pub backup_id: u64,
 }
 
+/// What an import did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportOutcome {
+    pub added: usize,
+    /// Entries identical to one already in the vault.
+    pub skipped: usize,
+}
+
+/// Game settings or hotkeys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Block {
+    Game,
+    Input,
+}
+
+/// One setting an apply would change on the signed-in account.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingChange {
+    pub block: Block,
+    pub section: String,
+    pub key: String,
+    /// The account's value now; `None` when it has none.
+    pub from: Option<Value>,
+    pub to: Value,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SettingsCopyError {
+pub enum VaultError {
     /// No League client to talk to.
     ClientOffline,
     /// The client has not loaded the account's settings yet (still signing in).
     NotReady,
     /// Champion select or a game is running: the game owns its settings then.
     InGame,
-    /// The profile is gone (deleted meanwhile).
+    /// The entry is gone (deleted meanwhile).
     NotFound,
-    /// Neither game settings nor hotkeys were chosen, or the profile holds none of them.
+    /// Neither game settings nor hotkeys were chosen, or the entry holds none of them.
     NothingToApply,
     /// The client answered something that is not a settings block.
     Malformed,
     /// The client refused or could not be reached; the detail is Riot's.
     Riot(String),
+    /// The export file could not be written or read; the detail is the system's.
+    File(String),
+    /// The chosen file is not a Hypatia settings export.
+    NotAnExport,
 }
 
-impl SettingsCopyError {
+impl VaultError {
     pub fn message(&self, lang: Lang) -> String {
         match self {
             Self::ClientOffline => lang
@@ -146,7 +210,7 @@ impl SettingsCopyError {
                 )
                 .to_string(),
             Self::NotFound => lang
-                .pick("This profile no longer exists.", "Ce profil n'existe plus.")
+                .pick("This entry no longer exists.", "Cette entrée n'existe plus.")
                 .to_string(),
             Self::NothingToApply => lang
                 .pick(
@@ -162,16 +226,23 @@ impl SettingsCopyError {
                 .to_string(),
             Self::Riot(detail) => format!(
                 "{}: {detail}",
-                lang.pick(
-                    "The League client refused",
-                    "Le client League a refusé"
-                )
+                lang.pick("The League client refused", "Le client League a refusé")
             ),
+            Self::File(detail) => format!(
+                "{}: {detail}",
+                lang.pick("The file could not be used", "Le fichier n'a pas pu être utilisé")
+            ),
+            Self::NotAnExport => lang
+                .pick(
+                    "This file is not a Hypatia settings export.",
+                    "Ce fichier n'est pas un export de réglages Hypatia.",
+                )
+                .to_string(),
         }
     }
 }
 
-/// True for the gameflow phases where settings must not be written.
+/// True for the gameflow phases where settings must not be read or written.
 pub fn phase_blocks_writes(phase: Option<&str>) -> bool {
     matches!(
         phase,
@@ -188,8 +259,8 @@ pub fn game_running(sources: &[SourceState]) -> bool {
         .any(|s| s.id == SourceId::LiveGame && s.status != SourceStatus::Offline)
 }
 
-/// True when Settings Copy must neither read nor write: champion select, a game phase, or the
-/// game process running. Demo mode follows its simulated phase only.
+/// True when the vault must neither read nor write the client: champion select, a game phase,
+/// or the game process running. Demo mode follows its simulated phase only.
 pub fn writes_blocked(app: &AppState) -> bool {
     let phase = app.store.read().unwrap().phase();
     phase_blocks_writes(phase.as_ref().map(|p| p.phase.as_str()))
@@ -199,10 +270,10 @@ pub fn writes_blocked(app: &AppState) -> bool {
 
 /// Turns a client payload into a settings block: an object of sections, each an object of
 /// scalar values. Names are bounded and plain; nested or oversized values are left out.
-pub fn sections_from_value(value: &Value) -> Result<SettingsSections, SettingsCopyError> {
-    let obj = value.as_object().ok_or(SettingsCopyError::Malformed)?;
+pub fn sections_from_value(value: &Value) -> Result<SettingsSections, VaultError> {
+    let obj = value.as_object().ok_or(VaultError::Malformed)?;
     if obj.len() > MAX_SECTIONS {
-        return Err(SettingsCopyError::Malformed);
+        return Err(VaultError::Malformed);
     }
     let mut out = SettingsSections::new();
     for (section, entries) in obj {
@@ -227,7 +298,7 @@ pub fn sections_from_value(value: &Value) -> Result<SettingsSections, SettingsCo
 
 fn plain_name(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= MAX_NAME_LEN
+        && name.len() <= MAX_KEY_LEN
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '.' | '-'))
@@ -256,21 +327,34 @@ fn sections_to_value(sections: &SettingsSections) -> Value {
     )
 }
 
-/// The only League client writes Settings Copy makes: a `PATCH` per chosen block, then `save`.
-pub fn write_calls(profile: &GameSettingsProfile, parts: Parts) -> Vec<ResolvedLcuCall> {
+/// A player-given name: trimmed, without control characters, at most [`MAX_NAME_CHARS`].
+pub fn clean_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(MAX_NAME_CHARS)
+        .collect::<String>()
+        .trim_end()
+        .to_string()
+}
+
+/// The only League client writes the vault makes: a `PATCH` per chosen block, then `save`.
+pub fn write_calls(entry: &VaultEntry, parts: Parts) -> Vec<ResolvedLcuCall> {
     let mut calls = Vec::with_capacity(3);
-    if parts.game && !profile.game.is_empty() {
+    if parts.game && !entry.game.is_empty() {
         calls.push(ResolvedLcuCall {
             method: Method::PATCH,
             path: GAME_SETTINGS_PATH.to_string(),
-            body: Some(sections_to_value(&profile.game)),
+            body: Some(sections_to_value(&entry.game)),
         });
     }
-    if parts.input && !profile.input.is_empty() {
+    if parts.input && !entry.input.is_empty() {
         calls.push(ResolvedLcuCall {
             method: Method::PATCH,
             path: INPUT_SETTINGS_PATH.to_string(),
-            body: Some(sections_to_value(&profile.input)),
+            body: Some(sections_to_value(&entry.input)),
         });
     }
     if !calls.is_empty() {
@@ -283,24 +367,28 @@ pub fn write_calls(profile: &GameSettingsProfile, parts: Parts) -> Vec<ResolvedL
     calls
 }
 
-/// Counts the settings of `wanted` that `got` holds with the same value, and those it does not.
-fn compare(wanted: &SettingsSections, got: &SettingsSections) -> (usize, usize) {
-    let mut same = 0;
-    let mut differ = 0;
+/// The settings of `wanted` that `current` does not already hold with the same value.
+pub fn changes(
+    block: Block,
+    wanted: &SettingsSections,
+    current: &SettingsSections,
+) -> Vec<SettingChange> {
+    let mut out = Vec::new();
     for (section, entries) in wanted {
-        for (key, val) in entries {
-            let kept = got
-                .get(section)
-                .and_then(|s| s.get(key))
-                .is_some_and(|g| same_value(g, val));
-            if kept {
-                same += 1;
-            } else {
-                differ += 1;
+        for (key, to) in entries {
+            let from = current.get(section).and_then(|s| s.get(key));
+            if !from.is_some_and(|f| same_value(f, to)) {
+                out.push(SettingChange {
+                    block,
+                    section: section.clone(),
+                    key: key.clone(),
+                    from: from.cloned(),
+                    to: to.clone(),
+                });
             }
         }
     }
-    (same, differ)
+    out
 }
 
 fn same_value(a: &Value, b: &Value) -> bool {
@@ -310,94 +398,245 @@ fn same_value(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// The profile list, persisted to one JSON file (or kept in memory only).
-#[derive(Debug)]
-struct ProfileFile {
-    path: Option<PathBuf>,
-    profiles: Vec<GameSettingsProfile>,
+#[derive(Serialize, Deserialize)]
+struct ExportFile {
+    format: String,
+    version: u32,
+    entries: Vec<ExportedEntry>,
 }
 
-impl ProfileFile {
+#[derive(Serialize, Deserialize)]
+struct ExportedEntry {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    account: String,
+    #[serde(default)]
+    saved_at: i64,
+    #[serde(default)]
+    game: Value,
+    #[serde(default)]
+    input: Value,
+}
+
+/// An export file holding `entries`: names, accounts, dates and both blocks, nothing else.
+pub fn export_bytes(entries: &[VaultEntry]) -> Vec<u8> {
+    let file = ExportFile {
+        format: EXPORT_FORMAT.to_string(),
+        version: EXPORT_VERSION,
+        entries: entries
+            .iter()
+            .map(|e| ExportedEntry {
+                name: e.name.clone(),
+                account: e.account.clone(),
+                saved_at: e.saved_at,
+                game: sections_to_value(&e.game),
+                input: sections_to_value(&e.input),
+            })
+            .collect(),
+    };
+    serde_json::to_vec_pretty(&file).unwrap_or_default()
+}
+
+/// Reads an export file into vault entries (ids still to assign), checked like client payloads.
+pub fn parse_import(bytes: &[u8]) -> Result<Vec<VaultEntry>, VaultError> {
+    let file: ExportFile = serde_json::from_slice(bytes).map_err(|_| VaultError::NotAnExport)?;
+    if file.format != EXPORT_FORMAT || file.version == 0 || file.version > EXPORT_VERSION {
+        return Err(VaultError::NotAnExport);
+    }
+    let mut out = Vec::new();
+    for e in file.entries.into_iter().take(MAX_ENTRIES) {
+        let game = sections_from_value(&e.game).unwrap_or_default();
+        let input = sections_from_value(&e.input).unwrap_or_default();
+        if game.is_empty() && input.is_empty() {
+            continue;
+        }
+        let account = clean_name(&e.account);
+        out.push(VaultEntry {
+            id: 0,
+            name: clean_name(&e.name),
+            account,
+            saved_at: e.saved_at.max(0),
+            backup: false,
+            follows_account: false,
+            game,
+            input,
+        });
+    }
+    Ok(out)
+}
+
+/// The vault, persisted to one JSON file (or kept in memory only).
+#[derive(Debug)]
+struct VaultFile {
+    path: Option<PathBuf>,
+    entries: Vec<VaultEntry>,
+}
+
+impl VaultFile {
     fn open(path: Option<PathBuf>) -> Self {
-        let profiles = path
+        let entries = path
             .as_deref()
             .and_then(|p| std::fs::read(p).ok())
-            .and_then(|bytes| serde_json::from_slice::<Vec<GameSettingsProfile>>(&bytes).ok())
+            .and_then(|bytes| serde_json::from_slice::<Vec<VaultEntry>>(&bytes).ok())
             .unwrap_or_default();
-        let mut file = Self { path, profiles };
+        let mut file = Self { path, entries };
+        file.sort_and_trim();
+        file
+    }
+
+    fn with_entries(entries: Vec<VaultEntry>) -> Self {
+        let mut file = Self {
+            path: None,
+            entries,
+        };
         file.sort_and_trim();
         file
     }
 
     fn sort_and_trim(&mut self) {
-        self.profiles.sort_by_key(|p| std::cmp::Reverse(p.id));
-        let mut backups = 0;
-        self.profiles.retain(|p| {
-            if p.backup {
+        self.entries.sort_by_key(|e| std::cmp::Reverse(e.id));
+        let (mut backups, mut kept) = (0, 0);
+        self.entries.retain(|e| {
+            if e.backup {
                 backups += 1;
                 backups <= MAX_BACKUPS
             } else {
-                true
+                kept += 1;
+                kept <= MAX_ENTRIES
             }
         });
-        self.profiles.truncate(MAX_PROFILES);
     }
 
-    fn insert(&mut self, mut profile: GameSettingsProfile) -> u64 {
-        // Two saves in the same millisecond keep distinct ids.
-        while self.profiles.iter().any(|p| p.id == profile.id) {
-            profile.id += 1;
+    fn get(&self, id: u64) -> Option<&VaultEntry> {
+        self.entries.iter().find(|e| e.id == id)
+    }
+
+    fn unique_id(&self, mut id: u64) -> u64 {
+        while self.entries.iter().any(|e| e.id == id) {
+            id += 1;
         }
-        let id = profile.id;
-        self.profiles.push(profile);
-        self.sort_and_trim();
-        self.persist();
         id
     }
 
+    fn insert(&mut self, mut entry: VaultEntry) -> VaultEntry {
+        entry.id = self.unique_id(entry.id);
+        self.entries.push(entry.clone());
+        self.sort_and_trim();
+        self.persist();
+        entry
+    }
+
+    /// Refreshes the entry following `entry.account`, or inserts `entry` as that entry.
+    fn save_for_account(&mut self, mut entry: VaultEntry) -> SaveOutcome {
+        entry.follows_account = true;
+        entry.backup = false;
+        let existing = self.entries.iter_mut().find(|e| {
+            e.follows_account
+                && !e.backup
+                && !entry.account.is_empty()
+                && e.account == entry.account
+        });
+        if let Some(existing) = existing {
+            existing.saved_at = entry.saved_at;
+            existing.game = entry.game;
+            existing.input = entry.input;
+            let entry = existing.clone();
+            self.persist();
+            return SaveOutcome {
+                entry,
+                updated: true,
+            };
+        }
+        SaveOutcome {
+            entry: self.insert(entry),
+            updated: false,
+        }
+    }
+
+    fn rename(&mut self, id: u64, name: &str) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) else {
+            return false;
+        };
+        entry.name = clean_name(name);
+        self.persist();
+        true
+    }
+
     fn remove(&mut self, id: u64) -> bool {
-        let before = self.profiles.len();
-        self.profiles.retain(|p| p.id != id);
-        let removed = self.profiles.len() != before;
+        let before = self.entries.len();
+        self.entries.retain(|e| e.id != id);
+        let removed = self.entries.len() != before;
         if removed {
             self.persist();
         }
         removed
     }
 
+    fn import(&mut self, entries: Vec<VaultEntry>, now_ms: u64) -> ImportOutcome {
+        let mut outcome = ImportOutcome {
+            added: 0,
+            skipped: 0,
+        };
+        for (n, mut entry) in entries.into_iter().enumerate() {
+            let duplicate = self.entries.iter().any(|e| {
+                !e.backup
+                    && e.name == entry.name
+                    && e.account == entry.account
+                    && e.game == entry.game
+                    && e.input == entry.input
+            });
+            if duplicate {
+                outcome.skipped += 1;
+                continue;
+            }
+            entry.id = self.unique_id(now_ms + n as u64);
+            self.entries.push(entry);
+            outcome.added += 1;
+        }
+        if outcome.added > 0 {
+            self.sort_and_trim();
+            self.persist();
+        }
+        outcome
+    }
+
     fn persist(&self) {
         let Some(path) = &self.path else {
             return;
         };
-        if let Err(err) = write_atomic(path, &self.profiles) {
-            tracing::warn!("Could not save game settings profiles: {err}");
+        let bytes = serde_json::to_vec_pretty(&self.entries).unwrap_or_default();
+        if let Err(err) = write_atomic(path, &bytes) {
+            tracing::warn!("Could not save the settings vault: {err}");
         }
     }
 }
 
-fn write_atomic(path: &Path, profiles: &[GameSettingsProfile]) -> std::io::Result<()> {
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(profiles)?)?;
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
 }
 
-/// Saves and applies Game Settings Profiles. Demo mode uses its own in-memory list and never
-/// talks to the client.
-pub struct SettingsCopy {
-    file: Mutex<ProfileFile>,
-    demo: Mutex<ProfileFile>,
+/// Saves, previews and applies vault entries. Demo mode uses its own in-memory vault, seeded
+/// from the demo fixtures, and never talks to the client.
+pub struct SettingsVault {
+    file: Mutex<VaultFile>,
+    demo: Mutex<VaultFile>,
     client: LcuActionClient,
 }
 
-impl SettingsCopy {
-    /// Opens the profiles stored at `path`; `None` keeps them in memory only.
+impl SettingsVault {
+    /// Opens the vault stored at `path`; `None` keeps it in memory only.
     pub fn open(path: Option<PathBuf>) -> Self {
         Self {
-            file: Mutex::new(ProfileFile::open(path)),
-            demo: Mutex::new(ProfileFile::open(None)),
+            file: Mutex::new(VaultFile::open(path)),
+            demo: Mutex::new(VaultFile::with_entries(
+                crate::fixtures::demo_vault_entries(),
+            )),
             client: LcuActionClient::new(),
         }
     }
@@ -406,7 +645,7 @@ impl SettingsCopy {
         default_config_dir().join("game_settings.json")
     }
 
-    fn list(&self, demo: bool) -> &Mutex<ProfileFile> {
+    fn vault(&self, demo: bool) -> &Mutex<VaultFile> {
         if demo {
             &self.demo
         } else {
@@ -414,102 +653,152 @@ impl SettingsCopy {
         }
     }
 
-    /// Saved profiles, newest first.
-    pub fn profiles(&self, demo: bool) -> Vec<GameSettingsProfile> {
-        self.list(demo).lock().unwrap().profiles.clone()
+    /// Every entry, backups included, newest first.
+    pub fn entries(&self, demo: bool) -> Vec<VaultEntry> {
+        self.vault(demo).lock().unwrap().entries.clone()
+    }
+
+    pub fn get(&self, demo: bool, id: u64) -> Option<VaultEntry> {
+        self.vault(demo).lock().unwrap().get(id).cloned()
+    }
+
+    pub fn rename(&self, demo: bool, id: u64, name: &str) -> bool {
+        self.vault(demo).lock().unwrap().rename(id, name)
     }
 
     pub fn delete(&self, demo: bool, id: u64) -> bool {
-        self.list(demo).lock().unwrap().remove(id)
+        self.vault(demo).lock().unwrap().remove(id)
     }
 
-    /// Reads the signed-in account's settings and keeps them as a new profile.
-    pub async fn save_current(
+    /// Writes `ids` (or every entry but the backups when empty) to an export file at `path`.
+    pub fn export(&self, demo: bool, ids: &[u64], path: &Path) -> Result<usize, VaultError> {
+        let entries: Vec<VaultEntry> = self
+            .entries(demo)
+            .into_iter()
+            .filter(|e| {
+                if ids.is_empty() {
+                    !e.backup
+                } else {
+                    ids.contains(&e.id)
+                }
+            })
+            .collect();
+        if entries.is_empty() {
+            return Err(VaultError::NotFound);
+        }
+        write_atomic(path, &export_bytes(&entries)).map_err(|e| VaultError::File(e.to_string()))?;
+        Ok(entries.len())
+    }
+
+    /// Adds the entries of the export file at `path`, skipping those already in the vault.
+    pub fn import(&self, demo: bool, path: &Path) -> Result<ImportOutcome, VaultError> {
+        let size = std::fs::metadata(path)
+            .map_err(|e| VaultError::File(e.to_string()))?
+            .len();
+        if size > MAX_IMPORT_BYTES {
+            return Err(VaultError::NotAnExport);
+        }
+        let bytes = std::fs::read(path).map_err(|e| VaultError::File(e.to_string()))?;
+        let entries = parse_import(&bytes)?;
+        Ok(self.vault(demo).lock().unwrap().import(entries, now_ms()))
+    }
+
+    /// Reads the signed-in account's settings into the entry that follows that account.
+    pub async fn save_account(&self, app: &AppState) -> Result<SaveOutcome, VaultError> {
+        let demo = app.is_demo_active();
+        let entry = self.read_current(app, false).await?;
+        Ok(self.vault(demo).lock().unwrap().save_for_account(entry))
+    }
+
+    /// Reads the signed-in account's settings into a new entry, beside the account's own.
+    pub async fn save_new(&self, app: &AppState) -> Result<VaultEntry, VaultError> {
+        let demo = app.is_demo_active();
+        let entry = self.read_current(app, false).await?;
+        Ok(self.vault(demo).lock().unwrap().insert(entry))
+    }
+
+    /// What applying entry `id` would change on the signed-in account. Only reads.
+    pub async fn preview(
         &self,
         app: &AppState,
-    ) -> Result<GameSettingsProfile, SettingsCopyError> {
+        id: u64,
+        parts: Parts,
+    ) -> Result<Vec<SettingChange>, VaultError> {
         let demo = app.is_demo_active();
-        let profile = self.read_current(app, false).await?;
-        let id = self.list(demo).lock().unwrap().insert(profile.clone());
-        Ok(GameSettingsProfile { id, ..profile })
+        let entry = self.get(demo, id).ok_or(VaultError::NotFound)?;
+        let current = self.read_current(app, false).await?;
+        let mut out = Vec::new();
+        if parts.game {
+            out.extend(changes(Block::Game, &entry.game, &current.game));
+        }
+        if parts.input {
+            out.extend(changes(Block::Input, &entry.input, &current.input));
+        }
+        Ok(out)
     }
 
-    /// Writes profile `id` over the signed-in account's settings, after saving those as a
-    /// backup profile, then reads them back to count what the client kept.
+    /// Writes entry `id` over the signed-in account's settings, after keeping those as a backup
+    /// entry, then reads them back to count what the client kept.
     pub async fn apply(
         &self,
         app: &AppState,
         id: u64,
         parts: Parts,
-    ) -> Result<ApplyOutcome, SettingsCopyError> {
+    ) -> Result<ApplyOutcome, VaultError> {
         if !parts.any() {
-            return Err(SettingsCopyError::NothingToApply);
+            return Err(VaultError::NothingToApply);
         }
         let demo = app.is_demo_active();
-        let profile = self
-            .list(demo)
-            .lock()
-            .unwrap()
-            .profiles
-            .iter()
-            .find(|p| p.id == id)
-            .cloned()
-            .ok_or(SettingsCopyError::NotFound)?;
-        let calls = write_calls(&profile, parts);
+        let entry = self.get(demo, id).ok_or(VaultError::NotFound)?;
+        let calls = write_calls(&entry, parts);
         if calls.is_empty() {
-            return Err(SettingsCopyError::NothingToApply);
+            return Err(VaultError::NothingToApply);
         }
-        let wanted_game = if parts.game {
-            profile.game.clone()
-        } else {
-            SettingsSections::new()
+        let pick = |block: &SettingsSections, on: bool| {
+            if on {
+                block.clone()
+            } else {
+                SettingsSections::new()
+            }
         };
-        let wanted_input = if parts.input {
-            profile.input.clone()
-        } else {
-            SettingsSections::new()
-        };
+        let wanted_game = pick(&entry.game, parts.game);
+        let wanted_input = pick(&entry.input, parts.input);
 
         let backup = self.read_current(app, true).await?;
-        let backup_id = self.list(demo).lock().unwrap().insert(backup);
+        let backup_id = self.vault(demo).lock().unwrap().insert(backup).id;
 
         if demo {
-            let (game, input) = profile.counts();
-            let applied = if parts.game { game } else { 0 } + if parts.input { input } else { 0 };
             return Ok(ApplyOutcome {
-                applied,
+                applied: count(&wanted_game) + count(&wanted_input),
                 not_kept: 0,
                 backup_id,
             });
         }
 
+        // The backup read takes a moment: check again right before writing.
         if writes_blocked(app) {
-            return Err(SettingsCopyError::InGame);
+            return Err(VaultError::InGame);
         }
         let (port, token) = lcu_endpoint(app)?;
-        let lang = app.lang();
         self.client
-            .execute_calls_localized(port, token.as_deref(), &calls, lang)
+            .execute_calls_localized(port, token.as_deref(), &calls, app.lang())
             .await
-            .map_err(|e| SettingsCopyError::Riot(e.to_string()))?;
+            .map_err(|e| VaultError::Riot(e.to_string()))?;
 
         let after = self.read_current(app, false).await?;
-        let (same_game, differ_game) = compare(&wanted_game, &after.game);
-        let (same_input, differ_input) = compare(&wanted_input, &after.input);
+        let not_kept = changes(Block::Game, &wanted_game, &after.game).len()
+            + changes(Block::Input, &wanted_input, &after.input).len();
+        let total = count(&wanted_game) + count(&wanted_input);
         Ok(ApplyOutcome {
-            applied: same_game + same_input,
-            not_kept: differ_game + differ_input,
+            applied: total - not_kept,
+            not_kept,
             backup_id,
         })
     }
 
-    async fn read_current(
-        &self,
-        app: &AppState,
-        backup: bool,
-    ) -> Result<GameSettingsProfile, SettingsCopyError> {
+    async fn read_current(&self, app: &AppState, backup: bool) -> Result<VaultEntry, VaultError> {
         if writes_blocked(app) {
-            return Err(SettingsCopyError::InGame);
+            return Err(VaultError::InGame);
         }
         let account = app
             .get_summary()
@@ -536,40 +825,39 @@ impl SettingsCopy {
                         .riot_client
                         .get(port, token.as_deref(), path)
                         .await
-                        .map_err(|e| SettingsCopyError::Riot(e.to_string()))?;
+                        .map_err(|e| VaultError::Riot(e.to_string()))?;
                     if !status.is_success() {
-                        return Err(SettingsCopyError::Riot(format!("HTTP {}", status.as_u16())));
+                        return Err(VaultError::Riot(format!("HTTP {}", status.as_u16())));
                     }
                     Ok(body)
                 }
             };
             if get(READY_PATH).await?.as_bool() == Some(false) {
-                return Err(SettingsCopyError::NotReady);
+                return Err(VaultError::NotReady);
             }
             let game = sections_from_value(&get(GAME_SETTINGS_PATH).await?)?;
             let input = sections_from_value(&get(INPUT_SETTINGS_PATH).await?)?;
             (game, input)
         };
         if game.is_empty() && input.is_empty() {
-            return Err(SettingsCopyError::NotReady);
+            return Err(VaultError::NotReady);
         }
-        Ok(GameSettingsProfile {
+        Ok(VaultEntry {
             id: saved_at_ms,
+            name: String::new(),
             account,
             saved_at: (saved_at_ms / 1000) as i64,
             backup,
+            follows_account: false,
             game,
             input,
         })
     }
 }
 
-fn lcu_endpoint(app: &AppState) -> Result<(u16, Option<String>), SettingsCopyError> {
-    let lcu = app
-        .discovery
-        .lcu_args()
-        .ok_or(SettingsCopyError::ClientOffline)?;
-    let port = lcu.app_port.ok_or(SettingsCopyError::ClientOffline)?;
+fn lcu_endpoint(app: &AppState) -> Result<(u16, Option<String>), VaultError> {
+    let lcu = app.discovery.lcu_args().ok_or(VaultError::ClientOffline)?;
+    let port = lcu.app_port.ok_or(VaultError::ClientOffline)?;
     Ok((port, lcu.remoting_auth_token))
 }
 
@@ -606,13 +894,15 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn profile(id: u64, backup: bool) -> GameSettingsProfile {
+    fn entry(id: u64, account: &str, backup: bool) -> VaultEntry {
         let (game, input) = crate::fixtures::demo_game_settings();
-        GameSettingsProfile {
+        VaultEntry {
             id,
-            account: "Demo#EUW".into(),
+            name: String::new(),
+            account: account.into(),
             saved_at: 1_765_497_600,
             backup,
+            follows_account: false,
             game,
             input,
         }
@@ -632,16 +922,13 @@ mod tests {
         assert_eq!(sections["HUD"].len(), 2);
         assert_eq!(sections["HUD"]["Movement Mode"], json!(1));
         assert_eq!(sections["Volume"].len(), 1);
-        assert_eq!(
-            sections_from_value(&json!([1])),
-            Err(SettingsCopyError::Malformed)
-        );
+        assert_eq!(sections_from_value(&json!([1])), Err(VaultError::Malformed));
     }
 
     #[test]
     fn writes_only_the_chosen_blocks_then_saves() {
-        let p = profile(1, false);
-        let calls = write_calls(&p, Parts::ALL);
+        let e = entry(1, "Demo#EUW", false);
+        let calls = write_calls(&e, Parts::ALL);
         let shape: Vec<_> = calls
             .iter()
             .map(|c| (c.method.clone(), c.path.as_str()))
@@ -658,9 +945,8 @@ mod tests {
             calls[0].body.as_ref().unwrap()["HUD"]["ShowTimestamps"],
             json!(true)
         );
-
         let hotkeys = write_calls(
-            &p,
+            &e,
             Parts {
                 game: false,
                 input: true,
@@ -669,7 +955,7 @@ mod tests {
         assert_eq!(hotkeys.len(), 2);
         assert_eq!(hotkeys[0].path, INPUT_SETTINGS_PATH);
         assert!(write_calls(
-            &p,
+            &e,
             Parts {
                 game: false,
                 input: false
@@ -679,24 +965,37 @@ mod tests {
     }
 
     #[test]
-    fn counts_what_the_client_kept() {
-        let wanted = profile(1, false).game;
-        let mut got = wanted.clone();
-        got.get_mut("Volume")
+    fn lists_what_would_change() {
+        let wanted = entry(1, "", false).game;
+        let mut current = wanted.clone();
+        current
+            .get_mut("Volume")
             .unwrap()
             .insert("MasterVolume".into(), json!(0.1));
-        got.get_mut("HUD").unwrap().remove("ShowTimestamps");
-        let total: usize = wanted.values().map(BTreeMap::len).sum();
-        assert_eq!(compare(&wanted, &got), (total - 2, 2));
+        current.get_mut("HUD").unwrap().remove("ShowTimestamps");
+        let found = changes(Block::Game, &wanted, &current);
+        assert_eq!(found.len(), 2);
+        let volume = found.iter().find(|c| c.key == "MasterVolume").unwrap();
+        assert_eq!(volume.section, "Volume");
+        assert_eq!(volume.from, Some(json!(0.1)));
+        assert_eq!(volume.to, json!(0.42));
+        let missing = found.iter().find(|c| c.key == "ShowTimestamps").unwrap();
+        assert_eq!(missing.from, None);
         // Integers and floats of equal value match.
         let a: SettingsSections = [("S".into(), [("k".into(), json!(1))].into())].into();
         let b: SettingsSections = [("S".into(), [("k".into(), json!(1.0))].into())].into();
-        assert_eq!(compare(&a, &b), (1, 0));
+        assert!(changes(Block::Game, &a, &b).is_empty());
     }
 
     #[test]
-    fn blocks_writes_in_champ_select_and_games() {
-        for phase in ["ChampSelect", "GameStart", "InProgress", "Reconnect"] {
+    fn blocks_reads_and_writes_in_champ_select_and_games() {
+        for phase in [
+            "ChampSelect",
+            "GameStart",
+            "InProgress",
+            "Reconnect",
+            "WaitingForStats",
+        ] {
             assert!(phase_blocks_writes(Some(phase)), "{phase}");
         }
         for phase in [None, Some("None"), Some("Lobby"), Some("EndOfGame")] {
@@ -727,29 +1026,112 @@ mod tests {
             source(SourceId::LiveGame, SourceStatus::Live),
         ];
         assert!(game_running(&playing));
-        let starting = [source(SourceId::LiveGame, SourceStatus::Discovered)];
-        assert!(game_running(&starting));
+        assert!(game_running(&[source(
+            SourceId::LiveGame,
+            SourceStatus::Discovered
+        )]));
     }
 
     #[test]
-    fn persists_newest_first_and_trims_backups() {
+    fn saving_refreshes_the_account_entry_and_keeps_named_ones() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("game_settings.json");
-        let mut file = ProfileFile::open(Some(path.clone()));
+        let mut vault = VaultFile::open(Some(path.clone()));
+
+        let first = vault.save_for_account(entry(10, "Main#EUW", false));
+        assert!(!first.updated && first.entry.follows_account);
+        assert!(vault.rename(first.entry.id, "  Main\tsetup  "));
+        let extra = vault.insert(entry(11, "Main#EUW", false));
+
+        let mut newer = entry(20, "Main#EUW", false);
+        newer.saved_at += 3600;
+        newer
+            .game
+            .get_mut("Volume")
+            .unwrap()
+            .insert("MasterVolume".into(), json!(0.9));
+        let second = vault.save_for_account(newer);
+        assert!(second.updated);
+        assert_eq!(second.entry.id, first.entry.id, "same entry, refreshed");
+        assert_eq!(second.entry.name, "Mainsetup");
+        assert_eq!(second.entry.game["Volume"]["MasterVolume"], json!(0.9));
+
+        let other = vault.save_for_account(entry(30, "Smurf#EUW", false));
+        assert!(!other.updated);
+
+        let reopened = VaultFile::open(Some(path));
+        assert_eq!(reopened.entries.len(), 3);
+        let extra_now = reopened.get(extra.id).unwrap();
+        assert!(!extra_now.follows_account);
+        assert_eq!(extra_now.game["Volume"]["MasterVolume"], json!(0.42));
+    }
+
+    #[test]
+    fn keeps_five_backups_and_bumps_equal_ids() {
+        let mut vault = VaultFile::open(None);
         for id in 1..=8 {
-            file.insert(profile(id, true));
+            vault.insert(entry(id, "A#1", true));
         }
-        file.insert(profile(100, false));
-        assert_eq!(file.insert(profile(100, false)), 101, "same id is bumped");
-
-        let reopened = ProfileFile::open(Some(path));
-        let ids: Vec<_> = reopened.profiles.iter().map(|p| p.id).collect();
+        vault.insert(entry(100, "A#1", false));
+        assert_eq!(vault.insert(entry(100, "A#1", false)).id, 101);
+        let ids: Vec<_> = vault.entries.iter().map(|e| e.id).collect();
         assert_eq!(ids, [101, 100, 8, 7, 6, 5, 4]);
-        assert!(reopened.profiles[2..].iter().all(|p| p.backup));
+        assert!(vault.remove(100));
+        assert!(!vault.remove(100));
+    }
 
-        let mut reopened = reopened;
-        assert!(reopened.remove(100));
-        assert!(!reopened.remove(100));
+    #[test]
+    fn export_then_import_round_trips_and_skips_duplicates() {
+        let mut named = entry(1, "Main#EUW", false);
+        named.name = "Ranked".into();
+        let bytes = export_bytes(&[named.clone(), entry(2, "Smurf#EUW", false)]);
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(text.contains(EXPORT_FORMAT));
+        assert!(!text.contains("\"id\""), "ids stay local");
+
+        let parsed = parse_import(&bytes).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].name, "Ranked");
+        assert_eq!(parsed[0].game, named.game);
+
+        let mut vault = VaultFile::open(None);
+        vault.insert(named);
+        let outcome = vault.import(parsed, 5_000);
+        assert_eq!(
+            outcome,
+            ImportOutcome {
+                added: 1,
+                skipped: 1
+            }
+        );
+        assert!(vault
+            .entries
+            .iter()
+            .filter(|e| e.id >= 5_000)
+            .all(|e| !e.follows_account));
+
+        assert_eq!(parse_import(b"{}"), Err(VaultError::NotAnExport));
+        assert_eq!(
+            parse_import(br#"{"format":"other","version":1,"entries":[]}"#),
+            Err(VaultError::NotAnExport)
+        );
+        let hostile = json!({
+            "format": EXPORT_FORMAT,
+            "version": 1,
+            "entries": [{ "name": "x", "game": { "HUD": { "ok": 1, "bad": { "deep": 1 } } } }],
+        });
+        let parsed = parse_import(hostile.to_string().as_bytes()).unwrap();
+        assert_eq!(parsed[0].game["HUD"].len(), 1);
+    }
+
+    #[test]
+    fn names_are_cleaned_and_searchable() {
+        assert_eq!(clean_name("  Ranked\n setup "), "Ranked setup");
+        assert_eq!(clean_name(&"x".repeat(80)).chars().count(), MAX_NAME_CHARS);
+        let mut e = entry(1, "Main Account#EUW", false);
+        e.name = "ARAM".into();
+        assert!(e.matches("aram") && e.matches("main acc") && e.matches(""));
+        assert!(!e.matches("smurf"));
     }
 
     #[test]

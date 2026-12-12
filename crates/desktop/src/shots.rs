@@ -19,10 +19,10 @@ use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, Global, PhysicalSize, PlatformError, Rgb8Pixel};
 
 use crate::companion::Companion;
-use crate::settings_copy::{ClientState, CopyStatus, SettingsCopyState};
 use crate::stats_view::StatsView;
 use crate::updates::UpdateState;
-use crate::{MainWindow, Theme};
+use crate::vault_view::{ClientState, Preview, VaultStatus, VaultView};
+use crate::{MainWindow, Theme, VaultBridge};
 use hypatia_shared::RemoteCommand;
 
 struct ShotPlatform {
@@ -188,36 +188,31 @@ fn shots() {
             }
         }
     }
-    if only.is_empty() || only.contains("settings-copy") {
-        // Two saved profiles and the backup taken by the last apply, one waiting for confirmation.
-        let (game, input) = hypatia_core::fixtures::demo_game_settings();
-        let profile = |id: u64, account: &str, backup: bool| {
-            hypatia_core::game_settings::GameSettingsProfile {
-                id,
-                account: account.into(),
-                saved_at: 1_765_540_000 + id as i64 * 600,
-                backup,
-                game: game.clone(),
-                input: input.clone(),
-            }
+    if only.is_empty() || only.contains("vault") {
+        // The demo vault, the signed-in account's own entry selected with a ready preview
+        // against a second account, then the same page while champion select blocks it.
+        use hypatia_core::fixtures::{demo_game_settings, demo_vault_entries};
+        use hypatia_core::game_settings::{changes, ApplyOutcome, Block};
+        let me = "HypatiaObserver#EUW";
+        let entries = demo_vault_entries();
+        let mut view = VaultView {
+            selected: Some(3),
+            status: Some(VaultStatus::Applied(ApplyOutcome {
+                applied: 287,
+                not_kept: 0,
+                backup_id: 1,
+            })),
+            ..VaultView::default()
         };
-        let profiles = [
-            profile(3, "Smurf Ahri#EUW", true),
-            profile(2, "Main Account#EUW", false),
-            profile(1, "Old Settings#EUW", false),
-        ];
-        let state = SettingsCopyState {
-            busy: false,
-            status: Some(CopyStatus::Applied(
-                hypatia_core::game_settings::ApplyOutcome {
-                    applied: 287,
-                    not_kept: 0,
-                    backup_id: 3,
-                },
-            )),
-        };
-        main.set_settings_copy_open(true);
-        main.set_settings_copy_confirm("1".into());
+        let second = entries.iter().find(|e| e.id == 3).unwrap();
+        let (game, input) = demo_game_settings();
+        let mut list = changes(Block::Game, &second.game, &game);
+        list.extend(changes(Block::Input, &second.input, &input));
+        let key = view.preview_key(&entries, me, ClientState::Ready).unwrap();
+        view.preview = Preview::Ready(key, list);
+        main.set_stats_open(false);
+        main.set_vault_open(true);
+        let bridge = main.global::<VaultBridge>();
         for (lang, code) in [(Lang::En, "en"), (Lang::Fr, "fr")] {
             app.set_lang(lang);
             slint::select_bundled_translation(code).unwrap();
@@ -225,28 +220,48 @@ fn shots() {
             for dark in [true, false] {
                 Theme::get(&main).set_dark(dark);
                 let theme = if dark { "dark" } else { "light" };
-                main.set_settings_copy(state.view(
-                    &profiles,
-                    "Smurf Ahri#EUW",
-                    ClientState::Ready,
-                    lang,
-                ));
-                capture_at(&format!("settings-copy-{theme}-{code}"), 1320, 1000);
+                crate::vault_view::show(
+                    &bridge,
+                    view.frame(&entries, me, ClientState::Ready, lang),
+                );
+                capture_at(&format!("vault-{theme}-{code}"), 1320, 1100);
             }
         }
-        main.set_settings_copy(SettingsCopyState::default().view(
-            &[],
-            "",
-            ClientState::Busy,
-            Lang::En,
-        ));
-        main.set_settings_copy_confirm("".into());
         app.set_lang(Lang::En);
         slint::select_bundled_translation("en").unwrap();
         main.set_language("en".into());
         Theme::get(&main).set_dark(true);
-        capture_at("settings-copy-blocked-en", 1320, 900);
-        main.set_settings_copy_open(false);
+        view.status = None;
+        bridge.set_confirm_apply(true);
+        crate::vault_view::show(
+            &bridge,
+            view.frame(&entries, me, ClientState::Ready, Lang::En),
+        );
+        bridge.set_confirm_apply(true);
+        capture_at("vault-confirm-en", 1320, 1100);
+        bridge.set_confirm_apply(false);
+        crate::vault_view::show(
+            &bridge,
+            view.frame(&entries, me, ClientState::Busy, Lang::En),
+        );
+        capture_at("vault-blocked-en", 1320, 900);
+        let mut empty = VaultView::default();
+        crate::vault_view::show(
+            &bridge,
+            empty.frame(&[], "", ClientState::Offline, Lang::En),
+        );
+        capture_at("vault-empty-en", 1320, 800);
+        crate::vault_view::show(
+            &bridge,
+            view.frame(&entries, me, ClientState::Ready, Lang::En),
+        );
+        // Beside the Observatory, where the page gets narrow and stacks.
+        main.set_telemetry_enabled(true);
+        main.set_telemetry_split(true);
+        capture_at("vault-split-en", 1320, 1400);
+        main.set_telemetry_enabled(false);
+        main.set_vault_open(false);
+        main.set_stats_open(true);
         window.set_size(PhysicalSize::new(width, height));
     }
     if only.is_empty() || only.contains("champ-select") {

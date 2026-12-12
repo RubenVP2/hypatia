@@ -4,7 +4,7 @@
 //! - `ReadOnlyRiotClient` remains strictly GET-only for the desktop observatory.
 //! - `LcuActionClient` is only invoked by the Mobile Remote server when explicitly enabled
 //!   by the user, and ONLY accepts variants of the closed `RemoteCommand` enum, plus the three
-//!   fixed Settings Copy calls (`game_settings::write_calls`) after a confirmed desktop click.
+//!   fixed Settings Vault calls (`game_settings::write_calls`) after a confirmed desktop click.
 
 use std::fmt;
 

@@ -56,7 +56,7 @@ The opt-in LAN companion serving an authenticated local web controller where a p
 ### Settings Copy
 Carrying League's in-game settings and hotkeys from one account to another (`crates/core/src/game_settings.rs`, desktop `settings_copy.rs`). A **Game Settings Profile** is one account's two blocks as the client gives them (`/lol-game-settings/v1/game-settings`: interface, sound, camera, gameplay; `/lol-game-settings/v1/input-settings`: hotkeys), with the Riot ID it was saved from, kept in `game_settings.json` (at most 30, of which 5 backups).
 - **Invariant**: Saving only reads. Applying writes exactly `game_settings::write_calls` (a `PATCH` per chosen block, then `POST /lol-game-settings/v1/save`) through `LcuActionClient`, after the player confirms in the sheet; nothing applies by itself and the phone cannot apply.
-- **Invariant**: Every apply first saves the target account's current settings as a backup profile, and is refused during `ChampSelect`, `GameStart`, `InProgress` and `Reconnect`. Payloads keep only plain section/key names and scalar values.
+- **Invariant**: Every apply first saves the target account's current settings as a backup profile, and is refused during `ChampSelect`, `GameStart`, `InProgress`, `Reconnect` and `WaitingForStats`, and whenever `League of Legends.exe` runs (`game_settings::writes_blocked`): a game can run while the client reports `None`, and the game rewrites its settings when it closes. Payloads keep only plain section/key names and scalar values.
 - **Invariant**: Screen resolution and window mode are not in these blocks and stay with the PC. Demo mode keeps its own in-memory profiles and never touches the client.
 
 ### Telemetry Observatory

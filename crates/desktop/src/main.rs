@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use clap::Parser;
-use hypatia_core::game_settings::{phase_blocks_writes, Parts, SettingsCopy};
+use hypatia_core::game_settings::{writes_blocked, Parts, SettingsCopy};
 use hypatia_core::remote::{start_remote_server_with_token, QrCodeVisual, RemoteServerHandle};
 use hypatia_core::settings::{
     HardwareSpec, PerformanceProfile, ProcessFootprint, ProcessMonitor, Settings, UiClockRate,
@@ -742,9 +742,7 @@ impl Ui {
             .unwrap_or_default();
         let client = if !demo && self.app.discovery.lcu_args().is_none() {
             ClientState::Offline
-        } else if phase_blocks_writes(summary.phase.as_ref().map(|p| p.phase.as_str()))
-            || self.app.is_in_game()
-        {
+        } else if writes_blocked(&self.app) {
             ClientState::Busy
         } else {
             ClientState::Ready

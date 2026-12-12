@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hypatia_shared::Lang;
+use hypatia_shared::{Lang, SourceId, SourceState, SourceStatus};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -175,8 +175,26 @@ impl SettingsCopyError {
 pub fn phase_blocks_writes(phase: Option<&str>) -> bool {
     matches!(
         phase,
-        Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect")
+        Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect" | "WaitingForStats")
     )
+}
+
+/// True while the game itself (`League of Legends.exe`) runs. The gameflow phase alone is not
+/// enough: a game can run while the client reports `None` (seen live), and the game rewrites its
+/// settings when it closes, over anything applied meanwhile.
+pub fn game_running(sources: &[SourceState]) -> bool {
+    sources
+        .iter()
+        .any(|s| s.id == SourceId::LiveGame && s.status != SourceStatus::Offline)
+}
+
+/// True when Settings Copy must neither read nor write: champion select, a game phase, or the
+/// game process running. Demo mode follows its simulated phase only.
+pub fn writes_blocked(app: &AppState) -> bool {
+    let phase = app.store.read().unwrap().phase();
+    phase_blocks_writes(phase.as_ref().map(|p| p.phase.as_str()))
+        || app.is_in_game()
+        || (!app.is_demo_active() && game_running(&app.discovery.get_sources()))
 }
 
 /// Turns a client payload into a settings block: an object of sections, each an object of
@@ -465,6 +483,9 @@ impl SettingsCopy {
             });
         }
 
+        if writes_blocked(app) {
+            return Err(SettingsCopyError::InGame);
+        }
         let (port, token) = lcu_endpoint(app)?;
         let lang = app.lang();
         self.client
@@ -487,8 +508,7 @@ impl SettingsCopy {
         app: &AppState,
         backup: bool,
     ) -> Result<GameSettingsProfile, SettingsCopyError> {
-        let phase = app.store.read().unwrap().phase();
-        if phase_blocks_writes(phase.as_ref().map(|p| p.phase.as_str())) || app.is_in_game() {
+        if writes_blocked(app) {
             return Err(SettingsCopyError::InGame);
         }
         let account = app
@@ -682,6 +702,33 @@ mod tests {
         for phase in [None, Some("None"), Some("Lobby"), Some("EndOfGame")] {
             assert!(!phase_blocks_writes(phase));
         }
+    }
+
+    #[test]
+    fn a_running_game_blocks_whatever_the_phase() {
+        let source = |id, status| SourceState {
+            id,
+            status,
+            pid: None,
+            port: None,
+            protocol: None,
+            since: 0,
+            events_total: 0,
+            bytes_total: 0,
+            credential: None,
+        };
+        let idle = [
+            source(SourceId::LeagueClient, SourceStatus::Live),
+            source(SourceId::LiveGame, SourceStatus::Offline),
+        ];
+        assert!(!game_running(&idle));
+        let playing = [
+            source(SourceId::LeagueClient, SourceStatus::Live),
+            source(SourceId::LiveGame, SourceStatus::Live),
+        ];
+        assert!(game_running(&playing));
+        let starting = [source(SourceId::LiveGame, SourceStatus::Discovered)];
+        assert!(game_running(&starting));
     }
 
     #[test]

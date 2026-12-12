@@ -51,7 +51,13 @@ The credit an online stats provider requires next to its data: its name and the 
 
 ### Mobile Remote
 The opt-in LAN companion serving an authenticated local web controller where a paired phone displays current match state and triggers a strictly closed allowlist of League Client actions (lobby creation, role preferences, Swiftplay slot setup, queueing, ready check, pre-pick intent and champion hover/lock, ARAM reroll and bench swap, spells, skins/chromas, ward skins, rune pages, swaps/trades, and post-game play again).
-- **Invariant**: Arbitrary URIs, HTTP methods, and unvalidated payloads are rejected by the command allowlist; outside explicit opt-in Mobile Remote commands, Riot inspection remains strictly read-only.
+- **Invariant**: Arbitrary URIs, HTTP methods, and unvalidated payloads are rejected by the command allowlist; outside explicit opt-in Mobile Remote commands and a confirmed Settings Copy apply, Riot inspection remains strictly read-only.
+
+### Settings Copy
+Carrying League's in-game settings and hotkeys from one account to another (`crates/core/src/game_settings.rs`, desktop `settings_copy.rs`). A **Game Settings Profile** is one account's two blocks as the client gives them (`/lol-game-settings/v1/game-settings`: interface, sound, camera, gameplay; `/lol-game-settings/v1/input-settings`: hotkeys), with the Riot ID it was saved from, kept in `game_settings.json` (at most 30, of which 5 backups).
+- **Invariant**: Saving only reads. Applying writes exactly `game_settings::write_calls` (a `PATCH` per chosen block, then `POST /lol-game-settings/v1/save`) through `LcuActionClient`, after the player confirms in the sheet; nothing applies by itself and the phone cannot apply.
+- **Invariant**: Every apply first saves the target account's current settings as a backup profile, and is refused during `ChampSelect`, `GameStart`, `InProgress` and `Reconnect`. Payloads keep only plain section/key names and scalar values.
+- **Invariant**: Screen resolution and window mode are not in these blocks and stay with the PC. Demo mode keeps its own in-memory profiles and never touches the client.
 
 ### Telemetry Observatory
 The inspection surface capturing live local endpoint traffic, discovered endpoint schemas, payload diffs across updates, and redacted credential indicators without interrupting match projection.

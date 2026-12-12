@@ -19,6 +19,28 @@ use crate::redaction::SecretVault;
 use crate::store::EventStore;
 use crate::AppState;
 
+/// Game settings and hotkeys of the demo account, for Settings Copy in demo mode.
+pub fn demo_game_settings() -> (
+    crate::game_settings::SettingsSections,
+    crate::game_settings::SettingsSections,
+) {
+    let game = json!({
+        "General": { "AutoAcquireTarget": true, "CursorScale": 0.5, "GameMouseSpeed": 50, "SnapCameraOnRespawn": true },
+        "HUD": { "CameraLockMode": 0, "ShowTimestamps": true, "MinimapScale": 0.8, "GlobalScale": 0.35, "Movement Mode": 1 },
+        "Volume": { "MasterVolume": 0.42, "MusicVolume": 0.0, "AnnouncerVolume": 0.6 },
+        "FloatingText": { "Gold_Enabled": true, "Damage_Enabled": true },
+    });
+    let input = json!({
+        "GameEvents": { "evtCastSpell1": "[q]", "evtCastSpell2": "[w]", "evtCastSpell3": "[e]", "evtCastSpell4": "[r]", "evtCastAvatarSpell1": "[d]", "evtCastAvatarSpell2": "[f]", "evtCameraSnap": "[Space]" },
+        "Quickbinds": { "evtCastSpell1smart": true, "evtCastSpell2smart": true, "evtCastSpell3smart": true, "evtCastSpell4smart": false },
+        "ShopEvents": { "evtShopFocusSearch": "[Ctrl][Return]" },
+    });
+    (
+        crate::game_settings::sections_from_value(&game).unwrap_or_default(),
+        crate::game_settings::sections_from_value(&input).unwrap_or_default(),
+    )
+}
+
 /// Populates the catalog with known default endpoints for demo mode.
 pub fn seed_demo_catalog(catalog: &Arc<RwLock<CatalogStore>>) {
     let mut cat = catalog.write().unwrap();

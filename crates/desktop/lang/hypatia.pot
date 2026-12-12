@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-11-24 15:33+0000\n"
+"POT-Creation-Date: 2026-12-12 22:22+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12,659 +12,664 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: ui/app.slint:288
+#: ui/app.slint:312
 msgctxt "RosterRow"
 msgid "no pick yet"
 msgstr ""
 
-#: ui/app.slint:289
+#: ui/app.slint:313
 msgctxt "RosterRow"
 msgid ", you"
 msgstr ""
 
-#: ui/app.slint:290
+#: ui/app.slint:314
 msgctxt "RosterRow"
 msgid ", acting now"
 msgstr ""
 
-#: ui/app.slint:291
+#: ui/app.slint:315
 msgctxt "RosterRow"
 msgid ", hovering"
 msgstr ""
 
-#: ui/app.slint:368
+#: ui/app.slint:392
 msgctxt "RosterRow"
 msgid "Waiting for pick"
 msgstr ""
 
-#: ui/app.slint:383
+#: ui/app.slint:407
 msgctxt "RosterRow"
 msgid "YOUR TURN"
 msgstr ""
 
-#: ui/app.slint:384
+#: ui/app.slint:408
 msgctxt "RosterRow"
 msgid "ACTING NOW"
 msgstr ""
 
-#: ui/app.slint:469
+#: ui/app.slint:493
 msgctxt "RosterRow"
 msgid "You · "
 msgstr ""
 
-#: ui/app.slint:471
+#: ui/app.slint:495
 msgctxt "RosterRow"
 msgid " (Premade)"
 msgstr ""
 
-#: ui/app.slint:505
+#: ui/app.slint:529
 msgctxt "ActiveLoadoutCard"
 msgid "ACTIVE LOADOUT"
 msgstr ""
 
-#: ui/app.slint:515
+#: ui/app.slint:539
 msgctxt "ActiveLoadoutCard"
 msgid "Missing Smite"
 msgstr ""
 
-#: ui/app.slint:555 ui/app.slint:621
+#: ui/app.slint:579 ui/app.slint:645
 msgctxt "ActiveLoadoutCard"
 msgid "No rune page active"
 msgstr ""
 
-#: ui/app.slint:563 ui/app.slint:629
+#: ui/app.slint:587 ui/app.slint:653
 msgctxt "ActiveLoadoutCard"
 msgid "{0} · {1}"
 msgstr ""
 
-#: ui/app.slint:594 ui/app.slint:656
+#: ui/app.slint:618 ui/app.slint:680
 msgctxt "ActiveLoadoutCard"
 msgid "{0} + {1}"
 msgstr ""
 
-#: ui/app.slint:595 ui/app.slint:657
+#: ui/app.slint:619 ui/app.slint:681
 msgctxt "ActiveLoadoutCard"
 msgid "No spells selected"
 msgstr ""
 
-#: ui/app.slint:714 ui/app.slint:850
+#: ui/app.slint:738 ui/app.slint:906
 msgctxt "ChampSelectScreen"
 msgid "ALLIES DRAFT"
 msgstr ""
 
-#: ui/app.slint:723
+#: ui/app.slint:747
 msgctxt "ChampSelectScreen"
 msgid "Solo/Duo Anonymized"
 msgstr ""
 
-#: ui/app.slint:774
+#: ui/app.slint:798
 msgctxt "ChampSelectScreen"
 msgid "ENEMY TEAM"
 msgstr ""
 
-#: ui/app.slint:776
+#: ui/app.slint:800
 msgctxt "ChampSelectScreen"
 msgid "{0} to pick"
 msgstr ""
 
-#: ui/app.slint:810
+#: ui/app.slint:834
 msgctxt "ChampSelectScreen"
 msgid "BANS"
 msgstr ""
 
-#: ui/app.slint:815
+#: ui/app.slint:839
 msgctxt "ChampSelectScreen"
 msgid "Blue"
 msgstr ""
 
-#: ui/app.slint:828
+#: ui/app.slint:868
 msgctxt "ChampSelectScreen"
 msgid "Red"
 msgstr ""
 
-#: ui/app.slint:838
+#: ui/app.slint:894
 msgctxt "ChampSelectScreen"
 msgid "No champions banned yet"
 msgstr ""
 
-#: ui/app.slint:882
+#: ui/app.slint:938
 msgctxt "ChampSelectScreen"
 msgid "ENEMY PICKS & BANS"
 msgstr ""
 
-#: ui/app.slint:896
+#: ui/app.slint:952
 msgctxt "ChampSelectScreen"
 msgid "Blue:"
 msgstr ""
 
-#: ui/app.slint:908
+#: ui/app.slint:964
 msgctxt "ChampSelectScreen"
 msgid "Red:"
 msgstr ""
 
-#: ui/app.slint:982
+#: ui/app.slint:1038
 msgctxt "LiveHud"
 msgid "Score: allies {0}, enemies {1}, game time {2}"
 msgstr ""
 
-#: ui/app.slint:1042
+#: ui/app.slint:1098
 msgctxt "LiveHud"
 msgid "RESPAWN"
 msgstr ""
 
-#: ui/app.slint:1094
+#: ui/app.slint:1150
 msgctxt "RiftWatchList"
 msgid "ENEMIES LAST SEEN"
 msgstr ""
 
-#: ui/app.slint:1097
+#: ui/app.slint:1153
 msgctxt "RiftWatchList"
 msgid ""
 "Riot's live data has no positions: only towers, inhibitors and epic monsters "
 "place an enemy."
 msgstr ""
 
-#: ui/app.slint:1107
+#: ui/app.slint:1163
 msgctxt "RiftWatchList"
 msgid "NEXT EPIC MONSTERS"
 msgstr ""
 
-#: ui/app.slint:1156 ui/app.slint:1169
+#: ui/app.slint:1212 ui/app.slint:1225
 msgctxt "LiveScreen"
 msgid "ALLIES"
 msgstr ""
 
-#: ui/app.slint:1162 ui/app.slint:1171
+#: ui/app.slint:1218 ui/app.slint:1227
 msgctxt "LiveScreen"
 msgid "ENEMIES"
 msgstr ""
 
-#: ui/app.slint:1223 ui/app.slint:1260
+#: ui/app.slint:1279 ui/app.slint:1316
 msgctxt "LiveScreen"
 msgid "OBJECTIVES & FEED"
 msgstr ""
 
-#: ui/app.slint:1227
+#: ui/app.slint:1283
 msgctxt "LiveScreen"
 msgid "Blue"
 msgstr ""
 
-#: ui/app.slint:1239
+#: ui/app.slint:1295
 msgctxt "LiveScreen"
 msgid "Red"
 msgstr ""
 
-#: ui/app.slint:1261
+#: ui/app.slint:1317
 msgctxt "LiveScreen"
 msgid "No blue objectives"
 msgstr ""
 
-#: ui/app.slint:1262
+#: ui/app.slint:1318
 msgctxt "LiveScreen"
 msgid "No red objectives"
 msgstr ""
 
-#: ui/app.slint:1358 ui/app.slint:1501
+#: ui/app.slint:1414 ui/app.slint:1557
 msgctxt "WaitScreen"
 msgid "PARTY ROSTER"
 msgstr ""
 
-#: ui/app.slint:1359 ui/app.slint:1502
+#: ui/app.slint:1415 ui/app.slint:1558
 msgctxt "WaitScreen"
 msgid "YOUR ACCOUNT"
 msgstr ""
 
-#: ui/app.slint:1374 ui/app.slint:1534
+#: ui/app.slint:1430 ui/app.slint:1590
 msgctxt "WaitScreen"
 msgid " · Leader"
 msgstr ""
 
-#: ui/app.slint:1460
+#: ui/app.slint:1516
 msgctxt "WaitScreen"
 msgid "GET STARTED"
 msgstr ""
 
-#: ui/app.slint:1466
+#: ui/app.slint:1522
 msgctxt "WaitScreen"
 msgid ""
 "Demo mode: simulated matches, nothing comes from your account. Switch phases "
 "from the left rail."
 msgstr ""
 
-#: ui/app.slint:1467
+#: ui/app.slint:1523
 msgctxt "WaitScreen"
 msgid ""
 "Hypatia only reads what League already shows on this PC. Nothing leaves your "
 "machine."
 msgstr ""
 
-#: ui/app.slint:1476
+#: ui/app.slint:1532
 msgctxt "WaitScreen"
 msgid "Try Demo Mode"
 msgstr ""
 
-#: ui/app.slint:1481
+#: ui/app.slint:1537
 msgctxt "WaitScreen"
 msgid "Pair Phone QR"
 msgstr ""
 
-#: ui/app.slint:1485
+#: ui/app.slint:1541
 msgctxt "WaitScreen"
 msgid "Observatory"
 msgstr ""
 
-#: ui/app.slint:1730
+#: ui/app.slint:1786
 msgctxt "TelemetryInspector"
 msgid "Payload Inspector"
 msgstr ""
 
-#: ui/app.slint:1738
+#: ui/app.slint:1794
 msgctxt "TelemetryInspector"
 msgid "Select any stream row to inspect redacted JSON or state diffs"
 msgstr ""
 
-#: ui/app.slint:1757
+#: ui/app.slint:1813
 msgctxt "TelemetryInspector"
 msgid "Prev"
 msgstr ""
 
-#: ui/app.slint:1762
+#: ui/app.slint:1818
 msgctxt "TelemetryInspector"
 msgid "Mask"
 msgstr ""
 
-#: ui/app.slint:1762
+#: ui/app.slint:1818
 msgctxt "TelemetryInspector"
 msgid "Reveal"
 msgstr ""
 
-#: ui/app.slint:1782
+#: ui/app.slint:1838
 msgctxt "TelemetryInspector"
 msgid "Event payload"
 msgstr ""
 
-#: ui/app.slint:1794
+#: ui/app.slint:1850
 msgctxt "TelemetryInspector"
 msgid ""
 "// No event selected yet.\n// Click any item above to view its live payload "
 "or structural JSON diff."
 msgstr ""
 
-#: ui/app.slint:1819
+#: ui/app.slint:1875
 msgctxt "TelemetryEventsList"
 msgid "No events captured for this filter."
 msgstr ""
 
-#: ui/app.slint:1842
+#: ui/app.slint:1898
 msgctxt "TelemetryEndpointRow"
 msgid "Use GET {0} {1}"
 msgstr ""
 
-#: ui/app.slint:1887
+#: ui/app.slint:1943
 msgctxt "TelemetryEndpointRow"
 msgid "Use GET"
 msgstr ""
 
-#: ui/app.slint:1919
+#: ui/app.slint:1975
 msgctxt "TelemetryEndpointsList"
 msgid "No API endpoints matched filter."
 msgstr ""
 
-#: ui/app.slint:1949
+#: ui/app.slint:2005
 msgctxt "TelemetrySystemView"
 msgid "RIOT PROCESSES ({0})"
 msgstr ""
 
-#: ui/app.slint:1951
+#: ui/app.slint:2007
 msgctxt "TelemetrySystemView"
 msgid "No active Riot or League processes detected."
 msgstr ""
 
-#: ui/app.slint:1984
+#: ui/app.slint:2040
 msgctxt "TelemetrySystemView"
 msgid "LISTENING SOCKETS ({0})"
 msgstr ""
 
-#: ui/app.slint:2013
+#: ui/app.slint:2069
 msgctxt "TelemetrySystemView"
 msgid "ACTIVE CONNECTIONS ({0})"
 msgstr ""
 
-#: ui/app.slint:2091
+#: ui/app.slint:2147
 msgctxt "TelemetryPanel"
 msgid "OBSERVATORY"
 msgstr ""
 
-#: ui/app.slint:2128
+#: ui/app.slint:2184
 msgctxt "TelemetryPanel"
 msgid "Full View"
 msgstr ""
 
-#: ui/app.slint:2128
+#: ui/app.slint:2184
 msgctxt "TelemetryPanel"
 msgid "Split View"
 msgstr ""
 
-#: ui/app.slint:2133
+#: ui/app.slint:2189
 msgctxt "TelemetryPanel"
 msgid "Hide"
 msgstr ""
 
-#: ui/app.slint:2150
+#: ui/app.slint:2206
 msgctxt "TelemetryPanel"
 msgid "Live Stream"
 msgstr ""
 
-#: ui/app.slint:2155
+#: ui/app.slint:2211
 msgctxt "TelemetryPanel"
 msgid "API Catalog ({0})"
 msgstr ""
 
-#: ui/app.slint:2160
+#: ui/app.slint:2216
 msgctxt "TelemetryPanel"
 msgid "System"
 msgstr ""
 
-#: ui/app.slint:2173
+#: ui/app.slint:2229
 msgctxt "TelemetryPanel"
 msgid "All"
 msgstr ""
 
-#: ui/app.slint:2176
+#: ui/app.slint:2232
 msgctxt "TelemetryPanel"
 msgid "Game"
 msgstr ""
 
-#: ui/app.slint:2179
+#: ui/app.slint:2235
 msgctxt "TelemetryPanel"
 msgid "Resume"
 msgstr ""
 
-#: ui/app.slint:2183
+#: ui/app.slint:2239
 msgctxt "TelemetryPanel"
 msgid "Clear"
 msgstr ""
 
-#: ui/app.slint:2188
+#: ui/app.slint:2244
 msgctxt "TelemetryPanel"
 msgid "All types"
 msgstr ""
 
-#: ui/app.slint:2189
+#: ui/app.slint:2245
 msgctxt "TelemetryPanel"
 msgid "Update"
 msgstr ""
 
-#: ui/app.slint:2190
+#: ui/app.slint:2246
 msgctxt "TelemetryPanel"
 msgid "Create"
 msgstr ""
 
-#: ui/app.slint:2191
+#: ui/app.slint:2247
 msgctxt "TelemetryPanel"
 msgid "Delete"
 msgstr ""
 
-#: ui/app.slint:2192
+#: ui/app.slint:2248
 msgctxt "TelemetryPanel"
 msgid "Call"
 msgstr ""
 
-#: ui/app.slint:2239
+#: ui/app.slint:2295
 msgctxt "TelemetryPanel"
 msgid "GET request path"
 msgstr ""
 
-#: ui/app.slint:2268
+#: ui/app.slint:2324
 msgctxt "TelemetryPanel"
 msgid "Filter APIs (summoner, lobby, champ-select...)"
 msgstr ""
 
-#: ui/app.slint:2278
+#: ui/app.slint:2334
 msgctxt "TelemetryPanel"
 msgid "Filter APIs"
 msgstr ""
 
-#: ui/app.slint:2325
+#: ui/app.slint:2381
 msgctxt "TelemetryPanel"
 msgid "Call response"
 msgstr ""
 
-#: ui/app.slint:2460
+#: ui/app.slint:2516
 msgctxt "EndScreen"
 msgid "Scoreboard"
 msgstr ""
 
-#: ui/app.slint:2465
+#: ui/app.slint:2521
 msgctxt "EndScreen"
 msgid "Damage & Gold"
 msgstr ""
 
-#: ui/app.slint:2479 ui/app.slint:2518
+#: ui/app.slint:2535 ui/app.slint:2574
 msgctxt "EndScreen"
 msgid "ALLIES"
 msgstr ""
 
-#: ui/app.slint:2498 ui/app.slint:2533
+#: ui/app.slint:2554 ui/app.slint:2589
 msgctxt "EndScreen"
 msgid "ENEMIES"
 msgstr ""
 
-#: ui/app.slint:2711
+#: ui/app.slint:2780
 msgctxt "MainWindow"
 msgid "LOL COMPANION"
 msgstr ""
 
-#: ui/app.slint:2723
+#: ui/app.slint:2792
 msgctxt "MainWindow"
 msgid "WORKSPACE"
 msgstr ""
 
-#: ui/app.slint:2726
+#: ui/app.slint:2795
 msgctxt "MainWindow"
 msgid "Companion"
 msgstr ""
 
-#: ui/app.slint:2739
+#: ui/app.slint:2808
 msgctxt "MainWindow"
 msgid "Stats"
 msgstr ""
 
-#: ui/app.slint:2752
+#: ui/app.slint:2821
 msgctxt "MainWindow"
 msgid "Observatory"
 msgstr ""
 
-#: ui/app.slint:2755
+#: ui/app.slint:2824
 msgctxt "MainWindow"
 msgid "SPLIT"
 msgstr ""
 
-#: ui/app.slint:2755
+#: ui/app.slint:2824
 msgctxt "MainWindow"
 msgid "FULL"
 msgstr ""
 
-#: ui/app.slint:2763
+#: ui/app.slint:2832
 msgctxt "MainWindow"
 msgid "Mobile Remote"
 msgstr ""
 
-#: ui/app.slint:2789
+#: ui/app.slint:2843
+msgctxt "MainWindow"
+msgid "Copy settings"
+msgstr ""
+
+#: ui/app.slint:2869
 msgctxt "MainWindow"
 msgid "Demo Mode"
 msgstr ""
 
-#: ui/app.slint:2792
+#: ui/app.slint:2872
 msgctxt "MainWindow"
 msgid "ON"
 msgstr ""
 
-#: ui/app.slint:2802
+#: ui/app.slint:2882
 msgctxt "MainWindow"
 msgid "Lobby"
 msgstr ""
 
-#: ui/app.slint:2808
+#: ui/app.slint:2888
 msgctxt "MainWindow"
 msgid "Queue"
 msgstr ""
 
-#: ui/app.slint:2817
+#: ui/app.slint:2897
 msgctxt "MainWindow"
 msgid "Ready"
 msgstr ""
 
-#: ui/app.slint:2823
+#: ui/app.slint:2903
 msgctxt "MainWindow"
 msgid "Champ"
 msgstr ""
 
-#: ui/app.slint:2832
+#: ui/app.slint:2912
 msgctxt "MainWindow"
 msgid "Live"
 msgstr ""
 
-#: ui/app.slint:2838
+#: ui/app.slint:2918
 msgctxt "MainWindow"
 msgid "End"
 msgstr ""
 
-#: ui/app.slint:2849
+#: ui/app.slint:2929
 msgctxt "MainWindow"
 msgid "RIOT SOURCES"
 msgstr ""
 
-#: ui/app.slint:2853
+#: ui/app.slint:2933
 msgctxt "MainWindow"
 msgid "LCU API"
 msgstr ""
 
-#: ui/app.slint:2854 ui/app.slint:2859
+#: ui/app.slint:2934 ui/app.slint:2939
 msgctxt "MainWindow"
 msgid "ready"
 msgstr ""
 
-#: ui/app.slint:2854 ui/app.slint:2859
+#: ui/app.slint:2934 ui/app.slint:2939
 msgctxt "MainWindow"
 msgid "offline"
 msgstr ""
 
-#: ui/app.slint:2858
+#: ui/app.slint:2938
 msgctxt "MainWindow"
 msgid "Riot Client"
 msgstr ""
 
-#: ui/app.slint:2863
+#: ui/app.slint:2943
 msgctxt "MainWindow"
 msgid "Live Game"
 msgstr ""
 
-#: ui/app.slint:2864
+#: ui/app.slint:2944
 msgctxt "MainWindow"
 msgid "idle"
 msgstr ""
 
-#: ui/app.slint:2893
+#: ui/app.slint:2973
 msgctxt "MainWindow"
 msgid "Dark"
 msgstr ""
 
-#: ui/app.slint:2899
+#: ui/app.slint:2979
 msgctxt "MainWindow"
 msgid "Light"
 msgstr ""
 
-#: ui/app.slint:2968
+#: ui/app.slint:3048
 msgctxt "MainWindow"
 msgid "DEMO"
 msgstr ""
 
-#: ui/app.slint:2981
+#: ui/app.slint:3061
 msgctxt "MainWindow"
 msgid "Mobile connected ({0})"
 msgstr ""
 
-#: ui/app.slint:2982
+#: ui/app.slint:3062
 msgctxt "MainWindow"
 msgid "Mobile Remote ready"
 msgstr ""
 
-#: ui/app.slint:2989
+#: ui/app.slint:3069
 msgctxt "MainWindow"
 msgid "Update to {0}"
 msgstr ""
 
-#: ui/app.slint:3092
+#: ui/app.slint:3172
 msgctxt "MainWindow"
 msgid "MOBILE REMOTE PAIRING"
 msgstr ""
 
-#: ui/app.slint:3094
+#: ui/app.slint:3174
 msgctxt "MainWindow"
 msgid "{n} phone connected on LAN"
 msgid_plural "{n} phones connected on LAN"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ui/app.slint:3095
+#: ui/app.slint:3175
 msgctxt "MainWindow"
 msgid "Waiting for QR scan on same Wi-Fi"
 msgstr ""
 
-#: ui/app.slint:3134
+#: ui/app.slint:3214
 msgctxt "MainWindow"
 msgid ""
 "Scan the QR code to accept queues, lock picks & bans, swap roles/champions, "
 "switch runes, and view live objectives from your phone."
 msgstr ""
 
-#: ui/app.slint:3144
+#: ui/app.slint:3224
 msgctxt "MainWindow"
 msgid "New QR code"
 msgstr ""
 
-#: ui/app.slint:3149
+#: ui/app.slint:3229
 msgctxt "MainWindow"
 msgid "Confirm stop"
 msgstr ""
 
-#: ui/app.slint:3150
+#: ui/app.slint:3230
 msgctxt "MainWindow"
 msgid "Stop server"
 msgstr ""
 
-#: ui/app.slint:3167
+#: ui/app.slint:3247
 msgctxt "MainWindow"
 msgid "DIRECT PAIRING URL"
 msgstr ""
 
-#: ui/app.slint:3189
+#: ui/app.slint:3269
 msgctxt "MainWindow"
 msgid "Pairing URL"
 msgstr ""
 
-#: ui/app.slint:3199
+#: ui/app.slint:3279
 msgctxt "MainWindow"
 msgid "Copied"
 msgstr ""
 
-#: ui/app.slint:3199
+#: ui/app.slint:3279
 msgctxt "MainWindow"
 msgid "Copy"
 msgstr ""
 
-#: ui/app.slint:3214
+#: ui/app.slint:3294
 msgctxt "MainWindow"
 msgid "CHECK FOR UPDATES?"
 msgstr ""
 
-#: ui/app.slint:3215
+#: ui/app.slint:3295
 msgctxt "MainWindow"
 msgid "Asked once. You can change it later in Performance."
 msgstr ""
 
-#: ui/app.slint:3220
+#: ui/app.slint:3300
 msgctxt "MainWindow"
 msgid ""
 "Hypatia can ask GitHub, where it is published, whether a newer version is "
@@ -672,393 +677,500 @@ msgid ""
 "your account or your games."
 msgstr ""
 
-#: ui/app.slint:3226
+#: ui/app.slint:3306
 msgctxt "MainWindow"
 msgid ""
 "When one is out, a button appears at the top of the window. Nothing is "
 "downloaded or installed until you click it."
 msgstr ""
 
-#: ui/app.slint:3236 ui/app.slint:3691
+#: ui/app.slint:3316 ui/app.slint:3953
 msgctxt "MainWindow"
 msgid "Check for updates"
 msgstr ""
 
-#: ui/app.slint:3240
+#: ui/app.slint:3320
 msgctxt "MainWindow"
 msgid "Don't check"
 msgstr ""
 
-#: ui/app.slint:3248
+#: ui/app.slint:3328
 msgctxt "MainWindow"
 msgid "HYPATIA {0} IS OUT"
 msgstr ""
 
-#: ui/app.slint:3249
+#: ui/app.slint:3329
 msgctxt "MainWindow"
 msgid "You have {0}"
 msgstr ""
 
-#: ui/app.slint:3259
+#: ui/app.slint:3339
 msgctxt "MainWindow"
 msgid "WHAT'S NEW"
 msgstr ""
 
-#: ui/app.slint:3279
+#: ui/app.slint:3359
 msgctxt "MainWindow"
 msgid ""
 "Hypatia downloads the new version from GitHub, checks it is signed by "
 "Hypatia's release key, then restarts. Your settings stay as they are."
 msgstr ""
 
-#: ui/app.slint:3280
+#: ui/app.slint:3360
 msgctxt "MainWindow"
 msgid ""
 "Download the new version from the release page and put its hypatia.exe in "
 "place of this one. Your settings stay as they are."
 msgstr ""
 
-#: ui/app.slint:3300
+#: ui/app.slint:3380
 msgctxt "MainWindow"
 msgid "Downloading…"
 msgstr ""
 
-#: ui/app.slint:3300
+#: ui/app.slint:3380
 msgctxt "MainWindow"
 msgid "Install and restart"
 msgstr ""
 
-#: ui/app.slint:3305
+#: ui/app.slint:3385
 msgctxt "MainWindow"
 msgid "Open release page"
 msgstr ""
 
-#: ui/app.slint:3309
+#: ui/app.slint:3389
 msgctxt "MainWindow"
 msgid "Later"
 msgstr ""
 
-#: ui/app.slint:3318
+#: ui/app.slint:3398
+msgctxt "MainWindow"
+msgid "COPY GAME SETTINGS"
+msgstr ""
+
+#: ui/app.slint:3400
+msgctxt "MainWindow"
+msgid "Signed in as {0}"
+msgstr ""
+
+#: ui/app.slint:3401
+msgctxt "MainWindow"
+msgid "No League account signed in"
+msgstr ""
+
+#: ui/app.slint:3411
+msgctxt "MainWindow"
+msgid ""
+"Save the game settings and hotkeys of the account you are signed in with, "
+"sign in with another account, then apply them there. Screen resolution and "
+"window mode stay with this PC."
+msgstr ""
+
+#: ui/app.slint:3430
+msgctxt "MainWindow"
+msgid "Working…"
+msgstr ""
+
+#: ui/app.slint:3430
+msgctxt "MainWindow"
+msgid "Save this account's settings"
+msgstr ""
+
+#: ui/app.slint:3444
+msgctxt "MainWindow"
+msgid "WHAT TO APPLY"
+msgstr ""
+
+#: ui/app.slint:3448
+msgctxt "MainWindow"
+msgid "Game settings"
+msgstr ""
+
+#: ui/app.slint:3449
+msgctxt "MainWindow"
+msgid "Interface, sound, camera and gameplay options."
+msgstr ""
+
+#: ui/app.slint:3454
+msgctxt "MainWindow"
+msgid "Hotkeys"
+msgstr ""
+
+#: ui/app.slint:3455
+msgctxt "MainWindow"
+msgid "Spells, items, pings, camera and shop keys."
+msgstr ""
+
+#: ui/app.slint:3462
+msgctxt "MainWindow"
+msgid "SAVED PROFILES"
+msgstr ""
+
+#: ui/app.slint:3465
+msgctxt "MainWindow"
+msgid "Nothing saved yet."
+msgstr ""
+
+#: ui/app.slint:3504
+msgctxt "MainWindow"
+msgid "BACKUP"
+msgstr ""
+
+#: ui/app.slint:3526
+msgctxt "MainWindow"
+msgid "Apply here"
+msgstr ""
+
+#: ui/app.slint:3533
+msgctxt "MainWindow"
+msgid "Delete"
+msgstr ""
+
+#: ui/app.slint:3544
+msgctxt "MainWindow"
+msgid ""
+"Replace the settings of {0} with this profile? Its current settings are "
+"saved first, so you can go back to them."
+msgstr ""
+
+#: ui/app.slint:3545
+msgctxt "MainWindow"
+msgid ""
+"Replace the settings of the signed-in account with this profile? Its current "
+"settings are saved first, so you can go back to them."
+msgstr ""
+
+#: ui/app.slint:3555
+msgctxt "MainWindow"
+msgid "Apply"
+msgstr ""
+
+#: ui/app.slint:3563
+msgctxt "MainWindow"
+msgid "Cancel"
+msgstr ""
+
+#: ui/app.slint:3574
 msgctxt "MainWindow"
 msgid "PERFORMANCE & FEATURES"
 msgstr ""
 
-#: ui/app.slint:3319
+#: ui/app.slint:3575
 msgctxt "MainWindow"
 msgid ""
 "Adapt Hypatia to your PC: pick a preset or fine-tune what runs in the "
 "background."
 msgstr ""
 
-#: ui/app.slint:3339
+#: ui/app.slint:3595
 msgctxt "MainWindow"
 msgid "THIS APP RIGHT NOW"
 msgstr ""
 
-#: ui/app.slint:3379
+#: ui/app.slint:3635
 msgctxt "MainWindow"
 msgid "MEMORY"
 msgstr ""
 
-#: ui/app.slint:3410
+#: ui/app.slint:3666
 msgctxt "MainWindow"
 msgid "CPU"
 msgstr ""
 
-#: ui/app.slint:3441
+#: ui/app.slint:3697
 msgctxt "MainWindow"
 msgid "Disk: {0}"
 msgstr ""
 
-#: ui/app.slint:3449
+#: ui/app.slint:3705
 msgctxt "MainWindow"
 msgid "ASSET CACHE"
 msgstr ""
 
-#: ui/app.slint:3488
+#: ui/app.slint:3744
 msgctxt "MainWindow"
 msgid "Clear RAM cache"
 msgstr ""
 
-#: ui/app.slint:3492
+#: ui/app.slint:3748
 msgctxt "MainWindow"
 msgid "Clear disk cache"
 msgstr ""
 
-#: ui/app.slint:3504
+#: ui/app.slint:3760
 msgctxt "MainWindow"
 msgid "PERFORMANCE PROFILE"
 msgstr ""
 
-#: ui/app.slint:3510
+#: ui/app.slint:3766
 msgctxt "MainWindow"
 msgid "Auto"
 msgstr ""
 
-#: ui/app.slint:3515
+#: ui/app.slint:3771
 msgctxt "MainWindow"
 msgid "Ultra-light"
 msgstr ""
 
-#: ui/app.slint:3520 ui/app.slint:3607
+#: ui/app.slint:3776 ui/app.slint:3863
 msgctxt "MainWindow"
 msgid "Eco"
 msgstr ""
 
-#: ui/app.slint:3525
+#: ui/app.slint:3781
 msgctxt "MainWindow"
 msgid "Balanced"
 msgstr ""
 
-#: ui/app.slint:3538
+#: ui/app.slint:3794
 msgctxt "MainWindow"
 msgid "Custom"
 msgstr ""
 
-#: ui/app.slint:3549
+#: ui/app.slint:3805
 msgctxt "MainWindow"
 msgid "Recommended for this PC: {0}"
 msgstr ""
 
-#: ui/app.slint:3572
+#: ui/app.slint:3828
 msgctxt "MainWindow"
 msgid "ADVANCED CONTROLS"
 msgstr ""
 
-#: ui/app.slint:3574
+#: ui/app.slint:3830
 msgctxt "MainWindow"
 msgid ""
 "Adjust individual polling rates, image memory limits, sleep behavior, and "
 "background connections."
 msgstr ""
 
-#: ui/app.slint:3583
+#: ui/app.slint:3839
 msgctxt "MainWindow"
 msgid "Hide"
 msgstr ""
 
-#: ui/app.slint:3583
+#: ui/app.slint:3839
 msgctxt "MainWindow"
 msgid "Show"
 msgstr ""
 
-#: ui/app.slint:3594
+#: ui/app.slint:3850
 msgctxt "MainWindow"
 msgid "POLLING & SLEEP"
 msgstr ""
 
-#: ui/app.slint:3597
+#: ui/app.slint:3853
 msgctxt "MainWindow"
 msgid "Live game polling"
 msgstr ""
 
-#: ui/app.slint:3598
+#: ui/app.slint:3854
 msgctxt "MainWindow"
 msgid "How often Live Client Data (:2999) refreshes while a match is running."
 msgstr ""
 
-#: ui/app.slint:3605
+#: ui/app.slint:3861
 msgctxt "MainWindow"
 msgid "Riot client detection"
 msgstr ""
 
-#: ui/app.slint:3606
+#: ui/app.slint:3862
 msgctxt "MainWindow"
 msgid "How often Hypatia scans for League / Riot processes and lockfiles."
 msgstr ""
 
-#: ui/app.slint:3607
+#: ui/app.slint:3863
 msgctxt "MainWindow"
 msgid "Normal"
 msgstr ""
 
-#: ui/app.slint:3607
+#: ui/app.slint:3863
 msgctxt "MainWindow"
 msgid "Slow"
 msgstr ""
 
-#: ui/app.slint:3612
+#: ui/app.slint:3868
 msgctxt "MainWindow"
 msgid "Interface & clock ticks"
 msgstr ""
 
-#: ui/app.slint:3613
+#: ui/app.slint:3869
 msgctxt "MainWindow"
 msgid "How often timers and UI updates refresh (250 ms smooth or 1 s low CPU)."
 msgstr ""
 
-#: ui/app.slint:3619
+#: ui/app.slint:3875
 msgctxt "MainWindow"
 msgid "Sleep when minimized"
 msgstr ""
 
-#: ui/app.slint:3620
+#: ui/app.slint:3876
 msgctxt "MainWindow"
 msgid ""
 "Pauses interface rebuilds and slows clock timers while the main window is "
 "minimized."
 msgstr ""
 
-#: ui/app.slint:3626
+#: ui/app.slint:3882
 msgctxt "MainWindow"
 msgid "VISUALS & ASSET CACHE"
 msgstr ""
 
-#: ui/app.slint:3629
+#: ui/app.slint:3885
 msgctxt "MainWindow"
 msgid "Game icons"
 msgstr ""
 
-#: ui/app.slint:3630
+#: ui/app.slint:3886
 msgctxt "MainWindow"
 msgid ""
 "Fetches and shows champion portraits, spells and profile icons. Otherwise: "
 "initials."
 msgstr ""
 
-#: ui/app.slint:3635
+#: ui/app.slint:3891
 msgctxt "MainWindow"
 msgid "Client artwork"
 msgstr ""
 
-#: ui/app.slint:3636
+#: ui/app.slint:3892
 msgctxt "MainWindow"
 msgid ""
 "Shows cached champion splash art and Summoner's Rift artwork from the League "
 "client behind headers and the map."
 msgstr ""
 
-#: ui/app.slint:3642
+#: ui/app.slint:3898
 msgctxt "MainWindow"
 msgid "Image memory budget"
 msgstr ""
 
-#: ui/app.slint:3643
+#: ui/app.slint:3899
 msgctxt "MainWindow"
 msgid "Maximum decoded textures and cached blobs kept in RAM (16, 64, or 256)."
 msgstr ""
 
-#: ui/app.slint:3650
+#: ui/app.slint:3906
 msgctxt "MainWindow"
 msgid "Reduce motion"
 msgstr ""
 
-#: ui/app.slint:3651
+#: ui/app.slint:3907
 msgctxt "MainWindow"
 msgid ""
 "Turns every animation off. The Windows animation setting is honoured either "
 "way."
 msgstr ""
 
-#: ui/app.slint:3656
+#: ui/app.slint:3912
 msgctxt "MainWindow"
 msgid "Preload showcase art on connect"
 msgstr ""
 
-#: ui/app.slint:3657
+#: ui/app.slint:3913
 msgctxt "MainWindow"
 msgid ""
 "Pre-caches ~36 sample icons and splashes when League connects for instant "
 "previews."
 msgstr ""
 
-#: ui/app.slint:3664
+#: ui/app.slint:3920
 msgctxt "MainWindow"
 msgid "CONNECTIONS"
 msgstr ""
 
-#: ui/app.slint:3667
+#: ui/app.slint:3923
 msgctxt "MainWindow"
 msgid "Live game board"
 msgstr ""
 
-#: ui/app.slint:3668
+#: ui/app.slint:3924
 msgctxt "MainWindow"
 msgid "Reads live scoreboard, towers, and objectives while you play."
 msgstr ""
 
-#: ui/app.slint:3673
+#: ui/app.slint:3929
 msgctxt "MainWindow"
 msgid "Riot Client connection"
 msgstr ""
 
-#: ui/app.slint:3674
+#: ui/app.slint:3930
 msgctxt "MainWindow"
 msgid "Keeps a second WebSocket open to the Riot Client (chat presence)."
 msgstr ""
 
-#: ui/app.slint:3679
+#: ui/app.slint:3935
 msgctxt "MainWindow"
 msgid "Mobile Remote at launch"
 msgstr ""
 
-#: ui/app.slint:3680
+#: ui/app.slint:3936
 msgctxt "MainWindow"
 msgid "Starts the local pairing server. Off: no port is opened on your network."
 msgstr ""
 
-#: ui/app.slint:3687
+#: ui/app.slint:3941
 msgctxt "MainWindow"
 msgid "Pause Mobile Remote in game"
 msgstr ""
 
-#: ui/app.slint:3688
+#: ui/app.slint:3942
 msgctxt "MainWindow"
 msgid ""
 "Stops the local server while a match is running, then resumes automatically "
 "with the same pairing."
 msgstr ""
 
-#: ui/app.slint:3693
+#: ui/app.slint:3947
 msgctxt "MainWindow"
 msgid "Online stats"
 msgstr ""
 
-#: ui/app.slint:3686
+#: ui/app.slint:3948
 msgctxt "MainWindow"
 msgid ""
 "Global builds, tier lists and matchups from MetaBot.GG. Sends only champion, "
 "role, queue and patch, never who you are."
 msgstr ""
 
-#: ui/app.slint:3692
+#: ui/app.slint:3954
 msgctxt "MainWindow"
 msgid ""
 "Asks GitHub at launch and twice a day whether a newer Hypatia is out. Sends "
 "nothing about you; installs only when you click."
 msgstr ""
 
-#: ui/app.slint:3699
+#: ui/app.slint:3961
 msgctxt "MainWindow"
 msgid "OBSERVATORY (ONLY ACTIVE WHILE IT IS OPEN)"
 msgstr ""
 
-#: ui/app.slint:3703
+#: ui/app.slint:3965
 msgctxt "MainWindow"
 msgid "System footprint"
 msgstr ""
 
-#: ui/app.slint:3704
+#: ui/app.slint:3966
 msgctxt "MainWindow"
 msgid "Samples Riot process CPU / RAM and lists their ports and connections."
 msgstr ""
 
-#: ui/app.slint:3709
+#: ui/app.slint:3971
 msgctxt "MainWindow"
 msgid "Endpoint catalog"
 msgstr ""
 
-#: ui/app.slint:3710
+#: ui/app.slint:3972
 msgctxt "MainWindow"
 msgid "Imports the clients' Swagger / help listing (several thousand entries)."
 msgstr ""
 
-#: ui/app.slint:3715
+#: ui/app.slint:3977
 msgctxt "MainWindow"
 msgid "Replay API probe"
 msgstr ""
 
-#: ui/app.slint:3716
+#: ui/app.slint:3978
 msgctxt "MainWindow"
 msgid "Queries /replay/game every 5 seconds during a game."
 msgstr ""

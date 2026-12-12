@@ -19,6 +19,7 @@ use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, Global, PhysicalSize, PlatformError, Rgb8Pixel};
 
 use crate::companion::Companion;
+use crate::settings_copy::{ClientState, CopyStatus, SettingsCopyState};
 use crate::stats_view::StatsView;
 use crate::updates::UpdateState;
 use crate::{MainWindow, Theme};
@@ -186,6 +187,67 @@ fn shots() {
                 main.set_update_open(false);
             }
         }
+    }
+    if only.is_empty() || only.contains("settings-copy") {
+        // Two saved profiles and the backup taken by the last apply, one waiting for confirmation.
+        let (game, input) = hypatia_core::fixtures::demo_game_settings();
+        let profile = |id: u64, account: &str, backup: bool| {
+            hypatia_core::game_settings::GameSettingsProfile {
+                id,
+                account: account.into(),
+                saved_at: 1_765_540_000 + id as i64 * 600,
+                backup,
+                game: game.clone(),
+                input: input.clone(),
+            }
+        };
+        let profiles = [
+            profile(3, "Smurf Ahri#EUW", true),
+            profile(2, "Main Account#EUW", false),
+            profile(1, "Old Settings#EUW", false),
+        ];
+        let state = SettingsCopyState {
+            busy: false,
+            status: Some(CopyStatus::Applied(
+                hypatia_core::game_settings::ApplyOutcome {
+                    applied: 287,
+                    not_kept: 0,
+                    backup_id: 3,
+                },
+            )),
+        };
+        main.set_settings_copy_open(true);
+        main.set_settings_copy_confirm("1".into());
+        for (lang, code) in [(Lang::En, "en"), (Lang::Fr, "fr")] {
+            app.set_lang(lang);
+            slint::select_bundled_translation(code).unwrap();
+            main.set_language(code.into());
+            for dark in [true, false] {
+                Theme::get(&main).set_dark(dark);
+                let theme = if dark { "dark" } else { "light" };
+                main.set_settings_copy(state.view(
+                    &profiles,
+                    "Smurf Ahri#EUW",
+                    ClientState::Ready,
+                    lang,
+                ));
+                capture_at(&format!("settings-copy-{theme}-{code}"), 1320, 1000);
+            }
+        }
+        main.set_settings_copy(SettingsCopyState::default().view(
+            &[],
+            "",
+            ClientState::Busy,
+            Lang::En,
+        ));
+        main.set_settings_copy_confirm("".into());
+        app.set_lang(Lang::En);
+        slint::select_bundled_translation("en").unwrap();
+        main.set_language("en".into());
+        Theme::get(&main).set_dark(true);
+        capture_at("settings-copy-blocked-en", 1320, 900);
+        main.set_settings_copy_open(false);
+        window.set_size(PhysicalSize::new(width, height));
     }
     if only.is_empty() || only.contains("champ-select") {
         app.set_demo_phase("ChampSelect");

@@ -5,6 +5,7 @@ mod companion;
 mod icons;
 mod labels;
 mod links;
+mod settings_copy;
 #[cfg(test)]
 mod shots;
 mod stats_view;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use clap::Parser;
+use hypatia_core::game_settings::{phase_blocks_writes, Parts, SettingsCopy};
 use hypatia_core::remote::{start_remote_server_with_token, QrCodeVisual, RemoteServerHandle};
 use hypatia_core::settings::{
     HardwareSpec, PerformanceProfile, ProcessFootprint, ProcessMonitor, Settings, UiClockRate,
@@ -36,6 +38,7 @@ use tracing::info;
 use crate::cli::Cli;
 use crate::companion::Companion;
 use crate::labels::format_bytes;
+use crate::settings_copy::{ClientState, CopyStatus, SettingsCopyState};
 use crate::stats_view::StatsView;
 use crate::telemetry::{apply_telemetry_to_window, TelemetryUiState};
 use crate::updates::{InstallStep, UpdateState};
@@ -99,6 +102,9 @@ struct Ui {
     update_retry: Timer,
     /// Set once an update is installed: `main` starts this executable after the window closes.
     restart_into: RefCell<Option<PathBuf>>,
+    /// Settings Copy: saved Game Settings Profiles, read and written only from its sheet.
+    settings_copy: Arc<SettingsCopy>,
+    copy_state: RefCell<SettingsCopyState>,
 }
 
 impl Ui {
@@ -155,6 +161,9 @@ impl Ui {
             .as_ref()
             .map_or(0, |h| h.connected_clients() as i32);
         self.main.set_remote_clients(clients);
+        if self.main.get_settings_copy_open() {
+            self.push_settings_copy_view();
+        }
         self.sync_phase_clock();
     }
 
@@ -710,6 +719,111 @@ impl Ui {
         }
     }
 
+    // --- Settings Copy ---------------------------------------------------------------------
+
+    fn open_settings_copy(&self) {
+        self.copy_state.borrow_mut().status = None;
+        self.main.set_settings_copy_confirm(SharedString::new());
+        self.main.set_settings_copy_open(true);
+        self.push_settings_copy_view();
+    }
+
+    fn push_settings_copy_view(&self) {
+        let demo = self.app.is_demo_active();
+        let summary = self.app.get_summary();
+        let account = summary
+            .summoner
+            .as_ref()
+            .filter(|s| !s.display_name.is_empty())
+            .map(|s| match s.tag_line.as_str() {
+                "" => s.display_name.clone(),
+                tag => format!("{}#{tag}", s.display_name),
+            })
+            .unwrap_or_default();
+        let client = if !demo && self.app.discovery.lcu_args().is_none() {
+            ClientState::Offline
+        } else if phase_blocks_writes(summary.phase.as_ref().map(|p| p.phase.as_str()))
+            || self.app.is_in_game()
+        {
+            ClientState::Busy
+        } else {
+            ClientState::Ready
+        };
+        let profiles = self.settings_copy.profiles(demo);
+        let view = self
+            .copy_state
+            .borrow()
+            .view(&profiles, &account, client, self.app.lang());
+        self.main.set_settings_copy(view);
+    }
+
+    /// Runs a Settings Copy job off the UI thread, then shows its outcome.
+    fn run_settings_copy<F>(&self, job: impl FnOnce(Arc<SettingsCopy>, AppState) -> F + 'static)
+    where
+        F: std::future::Future<Output = CopyStatus> + Send + 'static,
+    {
+        if self.copy_state.borrow().busy {
+            return;
+        }
+        {
+            let mut state = self.copy_state.borrow_mut();
+            state.busy = true;
+            state.status = None;
+        }
+        self.push_settings_copy_view();
+        let fut = job(self.settings_copy.clone(), self.app.clone());
+        self.rt.spawn(async move {
+            let status = fut.await;
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ui(|ui| {
+                    {
+                        let mut state = ui.copy_state.borrow_mut();
+                        state.busy = false;
+                        state.status = Some(status);
+                    }
+                    ui.push_settings_copy_view();
+                });
+            });
+        });
+    }
+
+    fn save_game_settings(&self) {
+        self.run_settings_copy(|copy, app| async move {
+            match copy.save_current(&app).await {
+                Ok(profile) => CopyStatus::Saved {
+                    account: profile.account,
+                },
+                Err(err) => CopyStatus::Failed(err),
+            }
+        });
+    }
+
+    /// Writes a profile over the signed-in account, on the player's confirmed click.
+    fn apply_game_settings(&self, id: &str, game: bool, input: bool) {
+        let Ok(id) = id.parse::<u64>() else {
+            return;
+        };
+        info!("Applying a saved game settings profile to the signed-in account");
+        self.run_settings_copy(move |copy, app| async move {
+            match copy.apply(&app, id, Parts { game, input }).await {
+                Ok(outcome) => CopyStatus::Applied(outcome),
+                Err(err) => CopyStatus::Failed(err),
+            }
+        });
+    }
+
+    fn delete_game_settings(&self, id: &str) {
+        if self.copy_state.borrow().busy {
+            return;
+        }
+        if let Ok(id) = id.parse::<u64>() {
+            if self.settings_copy.delete(self.app.is_demo_active(), id) {
+                self.copy_state.borrow_mut().status = Some(CopyStatus::Deleted);
+            }
+        }
+        self.push_settings_copy_view();
+    }
+
     // --- Telemetry Lab GET tester --------------------------------------------------------
 
     /// Runs the GET off the UI thread; the window stays responsive even if Riot is slow.
@@ -1022,6 +1136,13 @@ fn wire_callbacks(ui: &Rc<Ui>) {
     main.on_answer_update_check(|check| with_ui(|ui| ui.answer_update_check(check)));
     main.on_install_update(|| with_ui(|ui| ui.install_update()));
 
+    main.on_open_settings_copy(|| with_ui(|ui| ui.open_settings_copy()));
+    main.on_save_game_settings(|| with_ui(|ui| ui.save_game_settings()));
+    main.on_apply_game_settings(|id, game, input| {
+        with_ui(|ui| ui.apply_game_settings(&id, game, input))
+    });
+    main.on_delete_game_settings(|id| with_ui(|ui| ui.delete_game_settings(&id)));
+
     main.on_open_stats(|| {
         with_ui(|ui| {
             ui.main.set_stats_open(true);
@@ -1161,6 +1282,8 @@ fn main() {
         update_clock: Timer::default(),
         update_retry: Timer::default(),
         restart_into: RefCell::new(None),
+        settings_copy: Arc::new(SettingsCopy::open(Some(SettingsCopy::default_path()))),
+        copy_state: RefCell::default(),
     });
     UI.with(|slot| *slot.borrow_mut() = Some(ui.clone()));
     wire_callbacks(&ui);

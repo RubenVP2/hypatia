@@ -1984,3 +1984,87 @@ msgstr "Plus tard"
 msgctxt "MainWindow"
 msgid "Asks GitHub at launch and twice a day whether a newer Hypatia is out. Sends nothing about you; installs only when you click."
 msgstr "Demande à GitHub au démarrage et deux fois par jour si une nouvelle version d'Hypatia est sortie. N'envoie rien sur vous ; n'installe que sur votre clic."
+
+msgctxt "MainWindow"
+msgid "Copy settings"
+msgstr "Copie des réglages"
+
+msgctxt "MainWindow"
+msgid "COPY GAME SETTINGS"
+msgstr "COPIER LES RÉGLAGES DE JEU"
+
+msgctxt "MainWindow"
+msgid "Signed in as {0}"
+msgstr "Connecté en tant que {0}"
+
+msgctxt "MainWindow"
+msgid "No League account signed in"
+msgstr "Aucun compte League connecté"
+
+msgctxt "MainWindow"
+msgid "Save the game settings and hotkeys of the account you are signed in with, sign in with another account, then apply them there. Screen resolution and window mode stay with this PC."
+msgstr "Enregistrez les réglages de jeu et les raccourcis du compte connecté, connectez-vous avec un autre compte, puis appliquez-les. La résolution et le mode d'affichage restent ceux de ce PC."
+
+msgctxt "MainWindow"
+msgid "Working…"
+msgstr "En cours…"
+
+msgctxt "MainWindow"
+msgid "Save this account's settings"
+msgstr "Enregistrer les réglages de ce compte"
+
+msgctxt "MainWindow"
+msgid "WHAT TO APPLY"
+msgstr "À APPLIQUER"
+
+msgctxt "MainWindow"
+msgid "Game settings"
+msgstr "Réglages de jeu"
+
+msgctxt "MainWindow"
+msgid "Interface, sound, camera and gameplay options."
+msgstr "Interface, son, caméra et options de jeu."
+
+msgctxt "MainWindow"
+msgid "Hotkeys"
+msgstr "Raccourcis"
+
+msgctxt "MainWindow"
+msgid "Spells, items, pings, camera and shop keys."
+msgstr "Touches des sorts, objets, signaux, caméra et boutique."
+
+msgctxt "MainWindow"
+msgid "SAVED PROFILES"
+msgstr "PROFILS ENREGISTRÉS"
+
+msgctxt "MainWindow"
+msgid "Nothing saved yet."
+msgstr "Rien d'enregistré pour l'instant."
+
+msgctxt "MainWindow"
+msgid "BACKUP"
+msgstr "SAUVEGARDE"
+
+msgctxt "MainWindow"
+msgid "Apply here"
+msgstr "Appliquer ici"
+
+msgctxt "MainWindow"
+msgid "Delete"
+msgstr "Supprimer"
+
+msgctxt "MainWindow"
+msgid "Replace the settings of {0} with this profile? Its current settings are saved first, so you can go back to them."
+msgstr "Remplacer les réglages de {0} par ce profil ? Ses réglages actuels sont d'abord enregistrés pour pouvoir y revenir."
+
+msgctxt "MainWindow"
+msgid "Replace the settings of the signed-in account with this profile? Its current settings are saved first, so you can go back to them."
+msgstr "Remplacer les réglages du compte connecté par ce profil ? Ses réglages actuels sont d'abord enregistrés pour pouvoir y revenir."
+
+msgctxt "MainWindow"
+msgid "Apply"
+msgstr "Appliquer"
+
+msgctxt "MainWindow"
+msgid "Cancel"
+msgstr "Annuler"

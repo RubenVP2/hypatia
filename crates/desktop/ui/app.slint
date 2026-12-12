@@ -77,6 +77,29 @@ export struct UpdateView {
     failed: bool,
 }
 
+// One saved Game Settings Profile in the Settings Copy sheet.
+export struct GameSettingsRow {
+    id: string,
+    title: string,
+    detail: string,
+    // Saved automatically before another profile was applied over this account.
+    backup: bool,
+}
+
+// Settings Copy: save one account's game settings and hotkeys, apply them to another.
+export struct SettingsCopyView {
+    // Riot ID of the signed-in account, empty when none.
+    account: string,
+    // Saving and applying are possible now (client up, not in champ select or a game).
+    can-write: bool,
+    // Why they are not, when they are not.
+    note: string,
+    busy: bool,
+    status: string,
+    failed: bool,
+    rows: [GameSettingsRow],
+}
+
 // Live self-footprint metrics sampled only while the Performance sheet is open.
 export struct PerfMetrics {
     ram-text: string,
@@ -2655,6 +2678,18 @@ export component MainWindow inherits Window {
     callback answer-update-check(bool);
     callback install-update();
 
+    // Settings Copy sheet.
+    in-out property <bool> settings-copy-open: false;
+    in property <SettingsCopyView> settings-copy;
+    // Which blocks "Apply" writes, and the profile waiting for confirmation.
+    in-out property <bool> settings-copy-game: true;
+    in-out property <bool> settings-copy-input: true;
+    in-out property <string> settings-copy-confirm: "";
+    callback open-settings-copy();
+    callback save-game-settings();
+    callback apply-game-settings(string, bool, bool);
+    callback delete-game-settings(string);
+
     callback toggle-remote-panel();
     callback rotate-remote-token();
     callback disable-remote();
@@ -2802,6 +2837,17 @@ export component MainWindow inherits Window {
                         ? root.remote-clients + " ON"
                         : (root.remote-enabled ? "QR" : (root.remote-paused ? "PAUSE" : "OFF"));
                     clicked => { root.toggle-remote-panel(); }
+                }
+
+                RailNavItem {
+                    label: @tr("Copy settings");
+                    icon-path: "M 8 8 H 20 V 20 H 8 Z M 4 16 V 4 H 16";
+                    active: root.settings-copy-open;
+                    clicked => {
+                        root.remote-panel-open = false;
+                        root.settings-open = false;
+                        root.open-settings-copy();
+                    }
                 }
 
                 RailNavItem {
@@ -3343,6 +3389,182 @@ export component MainWindow inherits Window {
                             text: @tr("Later");
                             enabled: !root.update.busy;
                             clicked => { root.update-open = false; }
+                        }
+                    }
+                }
+
+                // Settings Copy: save one account's game settings and hotkeys, apply them to another.
+                if root.settings-copy-open: ModalSheet {
+                    title: @tr("COPY GAME SETTINGS");
+                    subtitle: root.settings-copy.account != ""
+                        ? @tr("Signed in as {0}", root.settings-copy.account)
+                        : @tr("No League account signed in");
+                    panel-width: 640px;
+                    dismiss => {
+                        if (!root.settings-copy.busy) {
+                            root.settings-copy-open = false;
+                            root.settings-copy-confirm = "";
+                        }
+                    }
+
+                    Text {
+                        text: @tr("Save the game settings and hotkeys of the account you are signed in with, sign in with another account, then apply them there. Screen resolution and window mode stay with this PC.");
+                        color: Theme.text;
+                        font-size: Type.body;
+                        wrap: word-wrap;
+                    }
+
+                    if root.settings-copy.note != "": Text {
+                        text: root.settings-copy.note;
+                        color: Theme.signal-text;
+                        font-size: Type.small;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        Action {
+                            primary: true;
+                            enabled: root.settings-copy.can-write && !root.settings-copy.busy;
+                            text: root.settings-copy.busy ? @tr("Working…") : @tr("Save this account's settings");
+                            clicked => { root.save-game-settings(); }
+                        }
+                    }
+
+                    if root.settings-copy.status != "": Text {
+                        text: root.settings-copy.status;
+                        color: root.settings-copy.failed ? Theme.danger : Theme.text;
+                        font-size: Type.small;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+
+                    Divider { }
+                    SectionLabel { text: @tr("WHAT TO APPLY"); }
+                    VerticalLayout {
+                        spacing: Space.xs;
+                        SettingRow {
+                            title: @tr("Game settings");
+                            detail: @tr("Interface, sound, camera and gameplay options.");
+                            checked: root.settings-copy-game;
+                            toggled => { root.settings-copy-game = !root.settings-copy-game; }
+                        }
+                        SettingRow {
+                            title: @tr("Hotkeys");
+                            detail: @tr("Spells, items, pings, camera and shop keys.");
+                            checked: root.settings-copy-input;
+                            toggled => { root.settings-copy-input = !root.settings-copy-input; }
+                        }
+                    }
+
+                    Divider { }
+                    SectionLabel { text: @tr("SAVED PROFILES"); }
+
+                    if root.settings-copy.rows.length == 0: Text {
+                        text: @tr("Nothing saved yet.");
+                        color: Theme.muted;
+                        font-size: Type.small;
+                    }
+
+                    for row in root.settings-copy.rows: Rectangle {
+                        background: Theme.ground;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: root.settings-copy-confirm == row.id ? Theme.signal : Theme.rule;
+
+                        VerticalLayout {
+                            padding: Space.md;
+                            spacing: Space.sm;
+
+                            HorizontalLayout {
+                                spacing: Space.md;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: Space.xxs;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        spacing: Space.sm;
+                                        alignment: start;
+                                        Text {
+                                            text: row.title;
+                                            color: Theme.text;
+                                            font-size: Type.body;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                        if row.backup: Rectangle {
+                                            height: 20px;
+                                            width: backup-tag.preferred-width + 12px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.panel-raised;
+                                            border-width: 1px;
+                                            border-color: Theme.rule-strong;
+                                            backup-tag := Text {
+                                                text: @tr("BACKUP");
+                                                color: Theme.muted;
+                                                font-family: Type.mono-family;
+                                                font-size: Type.label;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: row.detail;
+                                        color: Theme.muted;
+                                        font-size: Type.small;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                if root.settings-copy-confirm != row.id: HorizontalLayout {
+                                    spacing: Space.xs;
+                                    alignment: center;
+                                    Action {
+                                        y: (parent.height - self.height) / 2;
+                                        text: @tr("Apply here");
+                                        enabled: root.settings-copy.can-write && !root.settings-copy.busy
+                                            && (root.settings-copy-game || root.settings-copy-input);
+                                        clicked => { root.settings-copy-confirm = row.id; }
+                                    }
+                                    Action {
+                                        y: (parent.height - self.height) / 2;
+                                        text: @tr("Delete");
+                                        enabled: !root.settings-copy.busy;
+                                        clicked => { root.delete-game-settings(row.id); }
+                                    }
+                                }
+                            }
+
+                            if root.settings-copy-confirm == row.id: VerticalLayout {
+                                spacing: Space.sm;
+                                Text {
+                                    text: root.settings-copy.account != ""
+                                        ? @tr("Replace the settings of {0} with this profile? Its current settings are saved first, so you can go back to them.", root.settings-copy.account)
+                                        : @tr("Replace the settings of the signed-in account with this profile? Its current settings are saved first, so you can go back to them.");
+                                    color: Theme.text;
+                                    font-size: Type.small;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: Space.sm;
+                                    alignment: start;
+                                    Action {
+                                        primary: true;
+                                        text: @tr("Apply");
+                                        enabled: root.settings-copy.can-write && !root.settings-copy.busy;
+                                        clicked => {
+                                            root.settings-copy-confirm = "";
+                                            root.apply-game-settings(row.id, root.settings-copy-game, root.settings-copy-input);
+                                        }
+                                    }
+                                    Action {
+                                        text: @tr("Cancel");
+                                        clicked => { root.settings-copy-confirm = ""; }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

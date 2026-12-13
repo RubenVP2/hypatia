@@ -23,7 +23,7 @@ Trust is the product. Every change keeps these true:
 
 Strings have three homes, each with its own mechanism:
 
-- **Slint UI**: write `@tr("English")`. Then, from `crates/desktop`, regenerate the template with `slint-tr-extractor ui/app.slint ui/parts.slint ui/theme.slint ui/stats.slint ui/helper.slint ui/vault.slint -o lang/hypatia.pot`, and add the French `msgstr` to `lang/fr/LC_MESSAGES/hypatia.po` by hand (no `msgmerge` here). Each entry carries a `msgctxt` equal to its Slint component name; copy it with the `msgid`.
+- **Slint UI**: write `@tr("English")`. Then, from `crates/desktop`, regenerate the template with `slint-tr-extractor ui/app.slint ui/parts.slint ui/theme.slint ui/stats.slint ui/helper.slint ui/vault.slint -o lang/hypatia.pot` (a new `.slint` file joins this list and the two in `ci.yml` and `release.yml`), and add the French `msgstr` to `lang/fr/LC_MESSAGES/hypatia.po` by hand (no `msgmerge` here). Each entry carries a `msgctxt` equal to its Slint component name; copy it with the `msgid`.
 - **Rust** (errors, labels, alerts): `lang.pick("English", "Français")`.
 - **Mobile page**: add the key under both `en` and `fr` in the `I18N` object of `remote_ui.html`, read with `t(key)`.
 

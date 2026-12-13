@@ -5,6 +5,14 @@ by [release-plz](https://release-plz.dev). Versions follow [Semantic Versioning]
 
 ## [Unreleased]
 
+## [0.9.0](https://github.com/RubenVP2/hypatia/compare/v0.8.0...v0.9.0) - 2026-12-13
+
+### Added
+- *(settings)* Add a Settings Vault to save and apply game settings across accounts ([#48](https://github.com/RubenVP2/hypatia/pull/48))
+
+### Fixed
+- *(draft)* Extract completed ban actions and wrap ban chips in ChampSelect ([#33](https://github.com/RubenVP2/hypatia/pull/33))
+
 ## [0.8.0](https://github.com/RubenVP2/hypatia/compare/v0.7.0...v0.8.0) - 2026-11-25
 
 ### Added

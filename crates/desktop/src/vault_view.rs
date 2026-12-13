@@ -67,7 +67,15 @@ pub struct VaultView {
     pub stamp: u64,
     /// The entry whose name fills the name field; another selection refills it.
     pub draft_for: Option<u64>,
+    /// The client state at the last paint; coming back to `Ready` (after a game, say) reads
+    /// the account again.
+    pub last_client: Option<ClientState>,
+    /// What the page was last painted from, so a refresh with nothing new skips the repaint.
+    pub painted: Option<Painted>,
 }
+
+/// The inputs of a paint besides the view itself: demo, account, client, vault revision, language.
+pub type Painted = (bool, String, ClientState, u64, Lang);
 
 impl Default for VaultView {
     fn default() -> Self {
@@ -80,6 +88,8 @@ impl Default for VaultView {
             preview: Preview::None,
             stamp: 0,
             draft_for: None,
+            last_client: None,
+            painted: None,
         }
     }
 }
@@ -108,6 +118,31 @@ pub struct VaultFrame {
 }
 
 impl VaultView {
+    /// Notes the client state; entering `Ready` invalidates the preview, since the account's
+    /// settings may have changed meanwhile (a game rewrites them when it closes).
+    pub fn note_client(&mut self, client: ClientState) {
+        if self.last_client != Some(client) {
+            if client == ClientState::Ready {
+                self.stamp += 1;
+            }
+            self.last_client = Some(client);
+        }
+    }
+
+    /// Clears a preview that failed for a passing reason (client still loading, briefly
+    /// unreachable) so the next paint reads again. False when there is nothing to retry.
+    pub fn retry_failed(&mut self, key: &PreviewKey) -> bool {
+        let passing = matches!(
+            &self.preview,
+            Preview::Failed(k, VaultError::NotReady | VaultError::Riot(_) | VaultError::ClientOffline | VaultError::NoAccount)
+                if k == key
+        );
+        if passing {
+            self.preview = Preview::None;
+        }
+        passing
+    }
+
     /// Makes sure a present entry is selected: the kept one, else the account's, else the first.
     pub fn settle_selection(&mut self, entries: &[VaultEntry], account: &str) {
         if self
@@ -268,7 +303,13 @@ impl VaultView {
                         outcome.applied
                     )
                 };
-                if outcome.not_kept > 0 {
+                if !outcome.verified {
+                    text.push(' ');
+                    text.push_str(lang.pick(
+                        "Hypatia could not read them back to check.",
+                        "Hypatia n'a pas pu les relire pour vérifier.",
+                    ));
+                } else if outcome.not_kept > 0 {
                     text.push(' ');
                     text.push_str(&if fr {
                         format!(
@@ -298,18 +339,35 @@ impl VaultView {
                     )
                 }
             }
-            Some(VaultStatus::Imported(outcome)) => match (fr, outcome.skipped) {
-                (false, 0) => format!("Imported {} entries.", outcome.added),
-                (false, n) => format!(
-                    "Imported {} entries; {n} already in the vault were skipped.",
-                    outcome.added
-                ),
-                (true, 0) => format!("{} entrées importées.", outcome.added),
-                (true, n) => format!(
-                    "{} entrées importées ; {n} déjà présentes ont été ignorées.",
-                    outcome.added
-                ),
-            },
+            Some(VaultStatus::Imported(outcome)) => {
+                let mut text = match (fr, outcome.skipped) {
+                    (false, 0) => format!("Imported {} entries.", outcome.added),
+                    (false, n) => format!(
+                        "Imported {} entries; {n} already in the vault were skipped.",
+                        outcome.added
+                    ),
+                    (true, 0) => format!("{} entrées importées.", outcome.added),
+                    (true, n) => format!(
+                        "{} entrées importées ; {n} déjà présentes ont été ignorées.",
+                        outcome.added
+                    ),
+                };
+                if outcome.full > 0 {
+                    text.push(' ');
+                    text.push_str(&if fr {
+                        format!(
+                            "{} n'ont pas pu entrer : le coffre est plein (100 entrées).",
+                            outcome.full
+                        )
+                    } else {
+                        format!(
+                            "{} did not fit: the vault is full (100 entries).",
+                            outcome.full
+                        )
+                    });
+                }
+                text
+            }
             Some(VaultStatus::Failed(err)) => err.message(lang),
         }
     }
@@ -406,8 +464,8 @@ fn change(change: &SettingChange, lang: Lang) -> VaultChange {
 pub fn value_label(value: Option<&Value>, lang: Lang) -> String {
     match value {
         None => "—".to_string(),
-        Some(Value::Bool(true)) => "ON".to_string(),
-        Some(Value::Bool(false)) => "OFF".to_string(),
+        Some(Value::Bool(true)) => lang.pick("ON", "OUI").to_string(),
+        Some(Value::Bool(false)) => lang.pick("OFF", "NON").to_string(),
         Some(Value::Number(n)) => match (n.as_i64(), n.as_f64()) {
             (Some(i), _) => i.to_string(),
             (None, Some(f)) => {
@@ -494,6 +552,23 @@ mod tests {
             .iter()
             .any(|c| c.label.starts_with("Keys · Quickbinds")));
 
+        // Back from a game: the account is read again.
+        view.note_client(ClientState::Ready);
+        view.note_client(ClientState::Busy);
+        assert!(view.preview_key(&entries, ME, ClientState::Busy).is_none());
+        view.note_client(ClientState::Ready);
+        let after_game = view.preview_key(&entries, ME, ClientState::Ready);
+        assert!(view.needs_preview(&after_game));
+
+        // A passing failure is retried, a lasting one is not.
+        let after_game = after_game.unwrap();
+        view.preview = Preview::Failed(after_game.clone(), VaultError::NotReady);
+        assert!(!view.needs_preview(&Some(after_game.clone())));
+        assert!(view.retry_failed(&after_game));
+        assert!(view.needs_preview(&Some(after_game.clone())));
+        view.preview = Preview::Failed(after_game.clone(), VaultError::NotFound);
+        assert!(!view.retry_failed(&after_game));
+
         view.parts.input = false;
         assert!(view.needs_preview(&view.preview_key(&entries, ME, ClientState::Ready)));
         view.parts.input = true;
@@ -519,9 +594,11 @@ mod tests {
         view.status = Some(VaultStatus::Imported(ImportOutcome {
             added: 2,
             skipped: 1,
+            full: 3,
         }));
         let frame = view.frame(&entries, ME, ClientState::Ready, Lang::En);
         assert!(frame.status.contains("1 already in the vault"));
+        assert!(frame.status.contains("3 did not fit"));
 
         view.status = Some(VaultStatus::Failed(VaultError::InGame));
         assert!(view.frame(&entries, ME, ClientState::Busy, Lang::En).failed);
@@ -530,6 +607,7 @@ mod tests {
     #[test]
     fn values_read_plainly() {
         assert_eq!(value_label(Some(&json!(true)), Lang::En), "ON");
+        assert_eq!(value_label(Some(&json!(false)), Lang::Fr), "NON");
         assert_eq!(
             value_label(Some(&json!(0.4399999976158142)), Lang::En),
             "0.44"

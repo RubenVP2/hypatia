@@ -415,7 +415,8 @@ component VaultDetail inherits VerticalLayout {
                     text: VaultBridge.account != ""
                         ? @tr("Apply to {0}", VaultBridge.account)
                         : @tr("Apply to the account signed in");
-                    enabled: VaultBridge.can-write && !VaultBridge.busy
+                    // The list of what changes comes first.
+                    enabled: VaultBridge.can-write && !VaultBridge.busy && VaultBridge.preview-state == 2
                         && (VaultBridge.apply-game || VaultBridge.apply-input);
                     clicked => {
                         VaultBridge.confirm-delete = false;
@@ -445,7 +446,7 @@ component VaultDetail inherits VerticalLayout {
                         Action {
                             primary: true;
                             text: @tr("Apply");
-                            enabled: VaultBridge.can-write && !VaultBridge.busy;
+                            enabled: VaultBridge.can-write && !VaultBridge.busy && VaultBridge.preview-state == 2;
                             clicked => {
                                 VaultBridge.confirm-apply = false;
                                 VaultBridge.apply(VaultBridge.current.id, VaultBridge.apply-game, VaultBridge.apply-input);
@@ -463,7 +464,7 @@ component VaultDetail inherits VerticalLayout {
             if !VaultBridge.confirm-delete: HorizontalLayout {
                 spacing: Space.sm;
                 alignment: start;
-                Action {
+                if !VaultBridge.current.backup: Action {
                     text: @tr("Export…");
                     enabled: !VaultBridge.busy;
                     clicked => { VaultBridge.export-one(VaultBridge.current.id); }

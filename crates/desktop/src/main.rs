@@ -163,7 +163,7 @@ impl Ui {
             .map_or(0, |h| h.connected_clients() as i32);
         self.main.set_remote_clients(clients);
         if self.main.get_vault_open() {
-            self.push_vault();
+            self.push_vault_if_changed();
         }
         self.sync_phase_clock();
     }
@@ -726,7 +726,27 @@ impl Ui {
         self.main.set_stats_open(false);
         self.main.set_vault_open(true);
         self.vault_view.borrow_mut().status = None;
+        let bridge = self.main.global::<VaultBridge>();
+        bridge.set_confirm_apply(false);
+        bridge.set_confirm_delete(false);
         self.push_vault();
+    }
+
+    /// Repaints the vault page only when the account, the client, the vault or the language
+    /// moved: refreshes come on every change signal, mostly for other views.
+    fn push_vault_if_changed(&self) {
+        let (account, client) = self.vault_client();
+        let demo = self.app.is_demo_active();
+        let painted = (
+            demo,
+            account,
+            client,
+            self.vault.revision(demo),
+            self.app.lang(),
+        );
+        if self.vault_view.borrow().painted.as_ref() != Some(&painted) {
+            self.push_vault();
+        }
     }
 
     /// The signed-in Riot ID and whether the vault may read and write the client now.
@@ -757,8 +777,17 @@ impl Ui {
         let demo = self.app.is_demo_active();
         let (account, client) = self.vault_client();
         let entries = self.vault.entries(demo);
+        let lang = self.app.lang();
         let frame = {
             let mut view = self.vault_view.borrow_mut();
+            view.painted = Some((
+                demo,
+                account.clone(),
+                client,
+                self.vault.revision(demo),
+                lang,
+            ));
+            view.note_client(client);
             view.settle_selection(&entries, &account);
             let key = view.preview_key(&entries, &account, client);
             if view.needs_preview(&key) {
@@ -767,7 +796,7 @@ impl Ui {
                     self.start_vault_preview(key);
                 }
             }
-            view.frame(&entries, &account, client, self.app.lang())
+            view.frame(&entries, &account, client, lang)
         };
         vault_view::show(&self.main.global::<VaultBridge>(), frame);
     }
@@ -791,7 +820,19 @@ impl Ui {
                         }
                         view.preview = match result {
                             Ok(list) => Preview::Ready(key, list),
-                            Err(err) => Preview::Failed(key, err),
+                            Err(err) => {
+                                // Still signing in, or briefly unreachable: look again soon.
+                                let retry = key.clone();
+                                slint::Timer::single_shot(Duration::from_secs(4), move || {
+                                    with_ui(|ui| {
+                                        let open = ui.main.get_vault_open();
+                                        if open && ui.vault_view.borrow_mut().retry_failed(&retry) {
+                                            ui.push_vault();
+                                        }
+                                    });
+                                });
+                                Preview::Failed(key, err)
+                            }
                         };
                     }
                     ui.push_vault();
@@ -835,9 +876,12 @@ impl Ui {
         {
             let mut view = self.vault_view.borrow_mut();
             view.busy = false;
+            // `None`: a file dialog was cancelled, nothing changed.
+            if status.is_some() {
+                // Whatever ran may have changed the account's settings: read them again.
+                view.stamp += 1;
+            }
             view.status = status;
-            // Whatever ran may have changed the account's settings: read them again.
-            view.stamp += 1;
             if select.is_some() {
                 view.selected = select;
             }

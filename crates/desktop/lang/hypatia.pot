@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-12 23:52+0000\n"
+"POT-Creation-Date: 2026-12-13 00:10+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2261,53 +2261,53 @@ msgctxt "VaultDetail"
 msgid "Apply to the account signed in"
 msgstr ""
 
-#: ui/vault.slint:436
+#: ui/vault.slint:437
 msgctxt "VaultDetail"
 msgid ""
 "Replace the settings of {0} with this entry? Its current settings are kept "
 "as a backup first, so you can go back to them."
 msgstr ""
 
-#: ui/vault.slint:437
+#: ui/vault.slint:438
 msgctxt "VaultDetail"
 msgid ""
 "Replace the settings of the account signed in with this entry? Its current "
 "settings are kept as a backup first, so you can go back to them."
 msgstr ""
 
-#: ui/vault.slint:447
+#: ui/vault.slint:448
 msgctxt "VaultDetail"
 msgid "Apply"
 msgstr ""
 
-#: ui/vault.slint:455 ui/vault.slint:500
+#: ui/vault.slint:456 ui/vault.slint:501
 msgctxt "VaultDetail"
 msgid "Cancel"
 msgstr ""
 
-#: ui/vault.slint:467
+#: ui/vault.slint:468
 msgctxt "VaultDetail"
 msgid "Export…"
 msgstr ""
 
-#: ui/vault.slint:472 ui/vault.slint:493
+#: ui/vault.slint:473 ui/vault.slint:494
 msgctxt "VaultDetail"
 msgid "Delete"
 msgstr ""
 
-#: ui/vault.slint:483
+#: ui/vault.slint:484
 msgctxt "VaultDetail"
 msgid ""
 "Delete this entry from the vault? This cannot be undone, unless you exported "
 "it."
 msgstr ""
 
-#: ui/vault.slint:532
+#: ui/vault.slint:533
 msgctxt "VaultPage"
 msgid "SETTINGS VAULT"
 msgstr ""
 
-#: ui/vault.slint:540
+#: ui/vault.slint:541
 msgctxt "VaultPage"
 msgid ""
 "Game settings and hotkeys of your accounts, kept on this PC. Apply any of "
@@ -2315,42 +2315,42 @@ msgid ""
 "the PC."
 msgstr ""
 
-#: ui/vault.slint:551
+#: ui/vault.slint:552
 msgctxt "VaultPage"
 msgid "Import…"
 msgstr ""
 
-#: ui/vault.slint:557
+#: ui/vault.slint:558
 msgctxt "VaultPage"
 msgid "Export all…"
 msgstr ""
 
-#: ui/vault.slint:574
+#: ui/vault.slint:575
 msgctxt "VaultPage"
 msgid "SIGNED IN"
 msgstr ""
 
-#: ui/vault.slint:576
+#: ui/vault.slint:577
 msgctxt "VaultPage"
 msgid "No League account signed in"
 msgstr ""
 
-#: ui/vault.slint:597
+#: ui/vault.slint:598
 msgctxt "VaultPage"
 msgid "Working…"
 msgstr ""
 
-#: ui/vault.slint:598
+#: ui/vault.slint:599
 msgctxt "VaultPage"
 msgid "Update its entry"
 msgstr ""
 
-#: ui/vault.slint:598
+#: ui/vault.slint:599
 msgctxt "VaultPage"
 msgid "Save this account"
 msgstr ""
 
-#: ui/vault.slint:603
+#: ui/vault.slint:604
 msgctxt "VaultPage"
 msgid "Save as a new entry"
 msgstr ""

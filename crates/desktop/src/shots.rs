@@ -201,6 +201,7 @@ fn shots() {
                 applied: 287,
                 not_kept: 0,
                 backup_id: 1,
+                verified: true,
             })),
             ..VaultView::default()
         };

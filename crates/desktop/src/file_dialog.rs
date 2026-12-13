@@ -38,6 +38,9 @@ mod imp {
 
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+    };
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
         OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
@@ -61,7 +64,8 @@ mod imp {
         let filter: Vec<u16> = "Hypatia (*.json)\0*.json\0\0".encode_utf16().collect();
         let title = wide(title);
         let ext = wide("json");
-        let mut file = vec![0u16; 1024];
+        // Long enough for long paths; the suggested name stays well short of it.
+        let mut file = vec![0u16; 32 * 1024];
         for (slot, unit) in file.iter_mut().zip(default_name.encode_utf16().take(1000)) {
             *slot = unit;
         }
@@ -84,13 +88,19 @@ mod imp {
             ..Default::default()
         };
         // SAFETY: every pointer in `ofn` points into a buffer that outlives the call, and
-        // `nMaxFile` is the length of `file`.
+        // `nMaxFile` is the length of `file`. The Explorer dialog hosts shell extensions that
+        // expect a single-threaded COM apartment on this (dialog-only) thread.
         let ok = unsafe {
-            if save {
+            let com = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+            let ok = if save {
                 GetSaveFileNameW(&mut ofn)
             } else {
                 GetOpenFileNameW(&mut ofn)
+            };
+            if com >= 0 {
+                CoUninitialize();
             }
+            ok
         };
         if ok == 0 {
             return None;

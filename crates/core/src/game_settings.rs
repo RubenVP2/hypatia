@@ -34,8 +34,10 @@ pub const INPUT_SETTINGS_PATH: &str = "/lol-game-settings/v1/input-settings";
 pub const SAVE_PATH: &str = "/lol-game-settings/v1/save";
 /// `true` once the client has loaded the signed-in account's settings.
 pub const READY_PATH: &str = "/lol-game-settings/v1/ready";
+/// The signed-in account, read at each save so an entry is never labelled with a stale Riot ID.
+const SUMMONER_PATH: &str = "/lol-summoner/v1/current-summoner";
 
-/// Entries kept, backups aside; saving more drops the oldest.
+/// Entries kept, backups aside; the vault refuses more rather than drop any.
 pub const MAX_ENTRIES: usize = 100;
 /// Automatic backups kept.
 pub const MAX_BACKUPS: usize = 5;
@@ -136,6 +138,9 @@ pub struct ApplyOutcome {
     pub applied: usize,
     /// Settings the client did not keep (unknown to this client version, out of range…).
     pub not_kept: usize,
+    /// The settings were read back after the write; `false` when that read failed, so
+    /// `not_kept` is unknown (the write itself went through).
+    pub verified: bool,
     /// The backup of the account's settings taken before the write.
     pub backup_id: u64,
 }
@@ -146,6 +151,8 @@ pub struct ImportOutcome {
     pub added: usize,
     /// Entries identical to one already in the vault.
     pub skipped: usize,
+    /// Entries left out because the vault holds [`MAX_ENTRIES`] already.
+    pub full: usize,
 }
 
 /// Game settings or hotkeys.
@@ -180,8 +187,14 @@ pub enum VaultError {
     NothingToApply,
     /// The client answered something that is not a settings block.
     Malformed,
+    /// No League account is signed in (or the client has not said which yet).
+    NoAccount,
+    /// The vault already holds [`MAX_ENTRIES`] entries.
+    Full,
     /// The client refused or could not be reached; the detail is Riot's.
     Riot(String),
+    /// The client refused part of an apply; the account's previous settings are in the backups.
+    WriteFailed(String),
     /// The export file could not be written or read; the detail is the system's.
     File(String),
     /// The chosen file is not a Hypatia settings export.
@@ -224,6 +237,25 @@ impl VaultError {
                     "Le client League a envoyé des réglages qu'Hypatia ne reconnaît pas.",
                 )
                 .to_string(),
+            Self::NoAccount => lang
+                .pick(
+                    "No League account is signed in yet.",
+                    "Aucun compte League n'est encore connecté.",
+                )
+                .to_string(),
+            Self::Full => lang
+                .pick(
+                    "The vault is full (100 entries). Delete or export one first.",
+                    "Le coffre est plein (100 entrées). Supprimez-en ou exportez-en une d'abord.",
+                )
+                .to_string(),
+            Self::WriteFailed(detail) => format!(
+                "{}: {detail}",
+                lang.pick(
+                    "The League client refused part of the change; the previous settings are in the backups",
+                    "Le client League a refusé une partie du changement ; les anciens réglages sont dans les sauvegardes",
+                )
+            ),
             Self::Riot(detail) => format!(
                 "{}: {detail}",
                 lang.pick("The League client refused", "Le client League a refusé")
@@ -469,18 +501,56 @@ pub fn parse_import(bytes: &[u8]) -> Result<Vec<VaultEntry>, VaultError> {
 /// The vault, persisted to one JSON file (or kept in memory only).
 #[derive(Debug)]
 struct VaultFile {
+    /// Where the vault is saved; `None` keeps it in memory only (demo, or a file that could
+    /// not be read, which is then left untouched).
     path: Option<PathBuf>,
     entries: Vec<VaultEntry>,
+    /// Bumped on every change, so a view repaints only when the vault moved.
+    revision: u64,
 }
 
 impl VaultFile {
+    /// Opens the vault at `path`. A missing file is an empty vault. A file that is not a vault
+    /// is moved aside (`game_settings.corrupt-<ms>.json`) rather than overwritten; one that
+    /// cannot be read at all keeps the vault in memory for this run.
     fn open(path: Option<PathBuf>) -> Self {
-        let entries = path
-            .as_deref()
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|bytes| serde_json::from_slice::<Vec<VaultEntry>>(&bytes).ok())
-            .unwrap_or_default();
-        let mut file = Self { path, entries };
+        let mut entries = Vec::new();
+        let mut keep_path = path.clone();
+        if let Some(p) = path.as_deref() {
+            match std::fs::read(p) {
+                Ok(bytes) => match serde_json::from_slice::<Vec<VaultEntry>>(&bytes) {
+                    Ok(read) => entries = read,
+                    Err(err) => {
+                        let aside = p.with_file_name(format!(
+                            "{}.corrupt-{}.json",
+                            p.file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("game_settings"),
+                            now_ms()
+                        ));
+                        tracing::warn!(
+                            "The settings vault is not readable ({err}); moving it to {}",
+                            aside.display()
+                        );
+                        if std::fs::rename(p, &aside).is_err() {
+                            keep_path = None;
+                        }
+                    }
+                },
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => {
+                    tracing::warn!(
+                        "Could not read the settings vault ({err}); keeping it in memory"
+                    );
+                    keep_path = None;
+                }
+            }
+        }
+        let mut file = Self {
+            path: keep_path,
+            entries,
+            revision: 0,
+        };
         file.sort_and_trim();
         file
     }
@@ -489,23 +559,45 @@ impl VaultFile {
         let mut file = Self {
             path: None,
             entries,
+            revision: 0,
         };
         file.sort_and_trim();
         file
     }
 
+    /// Newest saved first. Keeps the five latest backups; entries are never dropped here (the
+    /// vault refuses new ones when full) unless a hand-edited file holds more than allowed, and
+    /// then the entries that follow an account are kept first.
     fn sort_and_trim(&mut self) {
-        self.entries.sort_by_key(|e| std::cmp::Reverse(e.id));
-        let (mut backups, mut kept) = (0, 0);
+        self.entries
+            .sort_by_key(|e| std::cmp::Reverse((e.saved_at, e.id)));
+        let mut backups = 0;
         self.entries.retain(|e| {
             if e.backup {
                 backups += 1;
                 backups <= MAX_BACKUPS
             } else {
-                kept += 1;
-                kept <= MAX_ENTRIES
+                true
             }
         });
+        let kept = self.entries.iter().filter(|e| !e.backup).count();
+        if kept > MAX_ENTRIES {
+            let mut extra = kept - MAX_ENTRIES;
+            for follows in [false, true] {
+                for i in (0..self.entries.len()).rev() {
+                    let e = &self.entries[i];
+                    if extra > 0 && !e.backup && e.follows_account == follows {
+                        self.entries.remove(i);
+                        extra -= 1;
+                    }
+                }
+            }
+        }
+        self.revision += 1;
+    }
+
+    fn entry_count(&self) -> usize {
+        self.entries.iter().filter(|e| !e.backup).count()
     }
 
     fn get(&self, id: u64) -> Option<&VaultEntry> {
@@ -519,16 +611,20 @@ impl VaultFile {
         id
     }
 
-    fn insert(&mut self, mut entry: VaultEntry) -> VaultEntry {
+    /// Adds `entry`; refused when the vault is full (backups always fit: the oldest goes).
+    fn insert(&mut self, mut entry: VaultEntry) -> Result<VaultEntry, VaultError> {
+        if !entry.backup && self.entry_count() >= MAX_ENTRIES {
+            return Err(VaultError::Full);
+        }
         entry.id = self.unique_id(entry.id);
         self.entries.push(entry.clone());
         self.sort_and_trim();
         self.persist();
-        entry
+        Ok(entry)
     }
 
     /// Refreshes the entry following `entry.account`, or inserts `entry` as that entry.
-    fn save_for_account(&mut self, mut entry: VaultEntry) -> SaveOutcome {
+    fn save_for_account(&mut self, mut entry: VaultEntry) -> Result<SaveOutcome, VaultError> {
         entry.follows_account = true;
         entry.backup = false;
         let existing = self.entries.iter_mut().find(|e| {
@@ -542,16 +638,17 @@ impl VaultFile {
             existing.game = entry.game;
             existing.input = entry.input;
             let entry = existing.clone();
+            self.sort_and_trim();
             self.persist();
-            return SaveOutcome {
+            return Ok(SaveOutcome {
                 entry,
                 updated: true,
-            };
+            });
         }
-        SaveOutcome {
-            entry: self.insert(entry),
+        Ok(SaveOutcome {
+            entry: self.insert(entry)?,
             updated: false,
-        }
+        })
     }
 
     fn rename(&mut self, id: u64, name: &str) -> bool {
@@ -559,6 +656,7 @@ impl VaultFile {
             return false;
         };
         entry.name = clean_name(name);
+        self.revision += 1;
         self.persist();
         true
     }
@@ -568,6 +666,7 @@ impl VaultFile {
         self.entries.retain(|e| e.id != id);
         let removed = self.entries.len() != before;
         if removed {
+            self.revision += 1;
             self.persist();
         }
         removed
@@ -577,6 +676,7 @@ impl VaultFile {
         let mut outcome = ImportOutcome {
             added: 0,
             skipped: 0,
+            full: 0,
         };
         for (n, mut entry) in entries.into_iter().enumerate() {
             let duplicate = self.entries.iter().any(|e| {
@@ -588,6 +688,10 @@ impl VaultFile {
             });
             if duplicate {
                 outcome.skipped += 1;
+                continue;
+            }
+            if self.entry_count() >= MAX_ENTRIES {
+                outcome.full += 1;
                 continue;
             }
             entry.id = self.unique_id(now_ms + n as u64);
@@ -612,11 +716,16 @@ impl VaultFile {
     }
 }
 
+/// Writes through a temporary file beside `path`, named so it cannot be one of the player's.
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension("tmp");
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.hypatia-{}.tmp", now_ms()));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
 }
@@ -658,6 +767,11 @@ impl SettingsVault {
         self.vault(demo).lock().unwrap().entries.clone()
     }
 
+    /// Changes whenever the vault does (saves, renames, deletes, imports).
+    pub fn revision(&self, demo: bool) -> u64 {
+        self.vault(demo).lock().unwrap().revision
+    }
+
     pub fn get(&self, demo: bool, id: u64) -> Option<VaultEntry> {
         self.vault(demo).lock().unwrap().get(id).cloned()
     }
@@ -671,17 +785,12 @@ impl SettingsVault {
     }
 
     /// Writes `ids` (or every entry but the backups when empty) to an export file at `path`.
+    /// Backups are never exported.
     pub fn export(&self, demo: bool, ids: &[u64], path: &Path) -> Result<usize, VaultError> {
         let entries: Vec<VaultEntry> = self
             .entries(demo)
             .into_iter()
-            .filter(|e| {
-                if ids.is_empty() {
-                    !e.backup
-                } else {
-                    ids.contains(&e.id)
-                }
-            })
+            .filter(|e| !e.backup && (ids.is_empty() || ids.contains(&e.id)))
             .collect();
         if entries.is_empty() {
             return Err(VaultError::NotFound);
@@ -707,14 +816,14 @@ impl SettingsVault {
     pub async fn save_account(&self, app: &AppState) -> Result<SaveOutcome, VaultError> {
         let demo = app.is_demo_active();
         let entry = self.read_current(app, false).await?;
-        Ok(self.vault(demo).lock().unwrap().save_for_account(entry))
+        self.vault(demo).lock().unwrap().save_for_account(entry)
     }
 
     /// Reads the signed-in account's settings into a new entry, beside the account's own.
     pub async fn save_new(&self, app: &AppState) -> Result<VaultEntry, VaultError> {
         let demo = app.is_demo_active();
         let entry = self.read_current(app, false).await?;
-        Ok(self.vault(demo).lock().unwrap().insert(entry))
+        self.vault(demo).lock().unwrap().insert(entry)
     }
 
     /// What applying entry `id` would change on the signed-in account. Only reads.
@@ -765,57 +874,64 @@ impl SettingsVault {
         let wanted_input = pick(&entry.input, parts.input);
 
         let backup = self.read_current(app, true).await?;
-        let backup_id = self.vault(demo).lock().unwrap().insert(backup).id;
+        let backup_id = self.vault(demo).lock().unwrap().insert(backup)?.id;
+        let total = count(&wanted_game) + count(&wanted_input);
 
         if demo {
             return Ok(ApplyOutcome {
-                applied: count(&wanted_game) + count(&wanted_input),
+                applied: total,
                 not_kept: 0,
                 backup_id,
+                verified: true,
             });
         }
 
-        // The backup read takes a moment: check again right before writing.
-        if writes_blocked(app) {
+        // The backup read takes a moment, and discovery's snapshot can be seconds old: check
+        // again right before writing, with a fresh look at the process table.
+        if writes_blocked(app) || crate::discovery::process::game_process_running() {
             return Err(VaultError::InGame);
         }
         let (port, token) = lcu_endpoint(app)?;
         self.client
             .execute_calls_localized(port, token.as_deref(), &calls, app.lang())
             .await
-            .map_err(|e| VaultError::Riot(e.to_string()))?;
+            .map_err(|e| VaultError::WriteFailed(e.to_string()))?;
 
-        let after = self.read_current(app, false).await?;
-        let not_kept = changes(Block::Game, &wanted_game, &after.game).len()
-            + changes(Block::Input, &wanted_input, &after.input).len();
-        let total = count(&wanted_game) + count(&wanted_input);
-        Ok(ApplyOutcome {
-            applied: total - not_kept,
-            not_kept,
-            backup_id,
-        })
+        // The write went through: a failed read-back only leaves the count unchecked.
+        match self.read_current(app, false).await {
+            Ok(after) => {
+                let not_kept = changes(Block::Game, &wanted_game, &after.game).len()
+                    + changes(Block::Input, &wanted_input, &after.input).len();
+                Ok(ApplyOutcome {
+                    applied: total - not_kept,
+                    not_kept,
+                    backup_id,
+                    verified: true,
+                })
+            }
+            Err(_) => Ok(ApplyOutcome {
+                applied: total,
+                not_kept: 0,
+                backup_id,
+                verified: false,
+            }),
+        }
     }
 
     async fn read_current(&self, app: &AppState, backup: bool) -> Result<VaultEntry, VaultError> {
         if writes_blocked(app) {
             return Err(VaultError::InGame);
         }
-        let account = app
-            .get_summary()
-            .summoner
-            .as_ref()
-            .filter(|s| !s.display_name.is_empty())
-            .map(|s| {
-                if s.tag_line.is_empty() {
-                    s.display_name.clone()
-                } else {
-                    format!("{}#{}", s.display_name, s.tag_line)
-                }
-            })
-            .unwrap_or_default();
         let saved_at_ms = now_ms();
-        let (game, input) = if app.is_demo_active() {
-            crate::fixtures::demo_game_settings()
+        let (account, game, input) = if app.is_demo_active() {
+            let account = app
+                .get_summary()
+                .summoner
+                .as_ref()
+                .map(|s| riot_id(&s.display_name, &s.tag_line))
+                .unwrap_or_default();
+            let (game, input) = crate::fixtures::demo_game_settings();
+            (account, game, input)
         } else {
             let (port, token) = lcu_endpoint(app)?;
             let get = |path: &'static str| {
@@ -832,13 +948,29 @@ impl SettingsVault {
                     Ok(body)
                 }
             };
+            // Asked now, not taken from the cached summary: after switching accounts the cache
+            // can still name the previous one.
+            let summoner = match get(SUMMONER_PATH).await {
+                Err(VaultError::Riot(detail)) if detail == "HTTP 404" => Value::Null,
+                other => other?,
+            };
+            let text = |key: &str| {
+                summoner
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+            };
+            let account = riot_id(text("gameName"), text("tagLine"));
             if get(READY_PATH).await?.as_bool() == Some(false) {
                 return Err(VaultError::NotReady);
             }
             let game = sections_from_value(&get(GAME_SETTINGS_PATH).await?)?;
             let input = sections_from_value(&get(INPUT_SETTINGS_PATH).await?)?;
-            (game, input)
+            (account, game, input)
         };
+        if account.is_empty() {
+            return Err(VaultError::NoAccount);
+        }
         if game.is_empty() && input.is_empty() {
             return Err(VaultError::NotReady);
         }
@@ -852,6 +984,15 @@ impl SettingsVault {
             game,
             input,
         })
+    }
+}
+
+/// `Name#TAG`, or `Name` alone without a tag; empty without a name.
+fn riot_id(name: &str, tag: &str) -> String {
+    match (name.trim(), tag.trim()) {
+        ("", _) => String::new(),
+        (name, "") => name.to_string(),
+        (name, tag) => format!("{name}#{tag}"),
     }
 }
 
@@ -1038,10 +1179,12 @@ mod tests {
         let path = dir.path().join("game_settings.json");
         let mut vault = VaultFile::open(Some(path.clone()));
 
-        let first = vault.save_for_account(entry(10, "Main#EUW", false));
+        let first = vault
+            .save_for_account(entry(10, "Main#EUW", false))
+            .unwrap();
         assert!(!first.updated && first.entry.follows_account);
         assert!(vault.rename(first.entry.id, "  Main\tsetup  "));
-        let extra = vault.insert(entry(11, "Main#EUW", false));
+        let extra = vault.insert(entry(11, "Main#EUW", false)).unwrap();
 
         let mut newer = entry(20, "Main#EUW", false);
         newer.saved_at += 3600;
@@ -1050,13 +1193,15 @@ mod tests {
             .get_mut("Volume")
             .unwrap()
             .insert("MasterVolume".into(), json!(0.9));
-        let second = vault.save_for_account(newer);
+        let second = vault.save_for_account(newer).unwrap();
         assert!(second.updated);
         assert_eq!(second.entry.id, first.entry.id, "same entry, refreshed");
         assert_eq!(second.entry.name, "Mainsetup");
         assert_eq!(second.entry.game["Volume"]["MasterVolume"], json!(0.9));
 
-        let other = vault.save_for_account(entry(30, "Smurf#EUW", false));
+        let other = vault
+            .save_for_account(entry(30, "Smurf#EUW", false))
+            .unwrap();
         assert!(!other.updated);
 
         let reopened = VaultFile::open(Some(path));
@@ -1070,10 +1215,10 @@ mod tests {
     fn keeps_five_backups_and_bumps_equal_ids() {
         let mut vault = VaultFile::open(None);
         for id in 1..=8 {
-            vault.insert(entry(id, "A#1", true));
+            vault.insert(entry(id, "A#1", true)).unwrap();
         }
-        vault.insert(entry(100, "A#1", false));
-        assert_eq!(vault.insert(entry(100, "A#1", false)).id, 101);
+        vault.insert(entry(100, "A#1", false)).unwrap();
+        assert_eq!(vault.insert(entry(100, "A#1", false)).unwrap().id, 101);
         let ids: Vec<_> = vault.entries.iter().map(|e| e.id).collect();
         assert_eq!(ids, [101, 100, 8, 7, 6, 5, 4]);
         assert!(vault.remove(100));
@@ -1095,13 +1240,14 @@ mod tests {
         assert_eq!(parsed[0].game, named.game);
 
         let mut vault = VaultFile::open(None);
-        vault.insert(named);
+        vault.insert(named).unwrap();
         let outcome = vault.import(parsed, 5_000);
         assert_eq!(
             outcome,
             ImportOutcome {
                 added: 1,
-                skipped: 1
+                skipped: 1,
+                full: 0,
             }
         );
         assert!(vault
@@ -1122,6 +1268,82 @@ mod tests {
         });
         let parsed = parse_import(hostile.to_string().as_bytes()).unwrap();
         assert_eq!(parsed[0].game["HUD"].len(), 1);
+    }
+
+    #[test]
+    fn a_full_vault_refuses_new_entries_instead_of_dropping_any() {
+        let mut vault = VaultFile::open(None);
+        let mine = vault
+            .save_for_account(entry(1, "Main#EUW", false))
+            .unwrap()
+            .entry;
+        for id in 2..=MAX_ENTRIES as u64 {
+            let mut snapshot = entry(id, "Main#EUW", false);
+            snapshot.saved_at += id as i64;
+            snapshot.name = format!("Snapshot {id}");
+            vault.insert(snapshot).unwrap();
+        }
+        assert_eq!(vault.entry_count(), MAX_ENTRIES);
+        assert_eq!(
+            vault.insert(entry(500, "Main#EUW", false)),
+            Err(VaultError::Full)
+        );
+        assert_eq!(
+            vault.save_for_account(entry(501, "Other#EUW", false)),
+            Err(VaultError::Full)
+        );
+        // Refreshing the account's own entry still works, and a backup still fits.
+        assert!(
+            vault
+                .save_for_account(entry(502, "Main#EUW", false))
+                .unwrap()
+                .updated
+        );
+        assert!(vault.insert(entry(503, "Main#EUW", true)).is_ok());
+        assert!(
+            vault.get(mine.id).is_some(),
+            "the oldest-created entry stays"
+        );
+
+        let mut extra = entry(600, "Friend#EUW", false);
+        extra.name = "Friend".into();
+        let outcome = vault.import(vec![extra], 9_000);
+        assert_eq!((outcome.added, outcome.full), (0, 1));
+    }
+
+    #[test]
+    fn a_corrupt_vault_file_is_moved_aside_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("game_settings.json");
+        std::fs::write(&path, b"{ not json").unwrap();
+        let mut vault = VaultFile::open(Some(path.clone()));
+        assert!(vault.entries.is_empty());
+        vault.insert(entry(1, "Main#EUW", false)).unwrap();
+
+        let names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        let aside = names
+            .iter()
+            .find(|n| n.starts_with("game_settings.corrupt-"))
+            .expect("the bad file is kept");
+        assert_eq!(
+            std::fs::read(dir.path().join(aside)).unwrap(),
+            b"{ not json"
+        );
+        assert_eq!(VaultFile::open(Some(path)).entries.len(), 1);
+        assert!(
+            !names.iter().any(|n| n.ends_with(".tmp")),
+            "no temporary file left behind"
+        );
+    }
+
+    #[test]
+    fn riot_ids_need_a_name() {
+        assert_eq!(riot_id("Main", "EUW"), "Main#EUW");
+        assert_eq!(riot_id(" Main ", ""), "Main");
+        assert_eq!(riot_id("", "EUW"), "");
     }
 
     #[test]

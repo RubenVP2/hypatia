@@ -5,6 +5,7 @@ pub mod connectors;
 pub mod diff;
 pub mod discovery;
 pub mod fixtures;
+pub mod game_settings;
 pub mod lcu_actions;
 pub mod redaction;
 pub mod remote;

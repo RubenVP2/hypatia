@@ -21,7 +21,8 @@ use slint::{ComponentHandle, Global, PhysicalSize, PlatformError, Rgb8Pixel};
 use crate::companion::Companion;
 use crate::stats_view::StatsView;
 use crate::updates::UpdateState;
-use crate::{MainWindow, Theme};
+use crate::vault_view::{ClientState, Preview, VaultStatus, VaultView};
+use crate::{MainWindow, Theme, VaultBridge};
 use hypatia_shared::RemoteCommand;
 
 struct ShotPlatform {
@@ -186,6 +187,83 @@ fn shots() {
                 main.set_update_open(false);
             }
         }
+    }
+    if only.is_empty() || only.contains("vault") {
+        // The demo vault, the signed-in account's own entry selected with a ready preview
+        // against a second account, then the same page while champion select blocks it.
+        use hypatia_core::fixtures::{demo_game_settings, demo_vault_entries};
+        use hypatia_core::game_settings::{changes, ApplyOutcome, Block};
+        let me = "HypatiaObserver#EUW";
+        let entries = demo_vault_entries();
+        let mut view = VaultView {
+            selected: Some(3),
+            status: Some(VaultStatus::Applied(ApplyOutcome {
+                applied: 287,
+                not_kept: 0,
+                backup_id: 1,
+                verified: true,
+            })),
+            ..VaultView::default()
+        };
+        let second = entries.iter().find(|e| e.id == 3).unwrap();
+        let (game, input) = demo_game_settings();
+        let mut list = changes(Block::Game, &second.game, &game);
+        list.extend(changes(Block::Input, &second.input, &input));
+        let key = view.preview_key(&entries, me, ClientState::Ready).unwrap();
+        view.preview = Preview::Ready(key, list);
+        main.set_stats_open(false);
+        main.set_vault_open(true);
+        let bridge = main.global::<VaultBridge>();
+        for (lang, code) in [(Lang::En, "en"), (Lang::Fr, "fr")] {
+            app.set_lang(lang);
+            slint::select_bundled_translation(code).unwrap();
+            main.set_language(code.into());
+            for dark in [true, false] {
+                Theme::get(&main).set_dark(dark);
+                let theme = if dark { "dark" } else { "light" };
+                crate::vault_view::show(
+                    &bridge,
+                    view.frame(&entries, me, ClientState::Ready, lang),
+                );
+                capture_at(&format!("vault-{theme}-{code}"), 1320, 1100);
+            }
+        }
+        app.set_lang(Lang::En);
+        slint::select_bundled_translation("en").unwrap();
+        main.set_language("en".into());
+        Theme::get(&main).set_dark(true);
+        view.status = None;
+        bridge.set_confirm_apply(true);
+        crate::vault_view::show(
+            &bridge,
+            view.frame(&entries, me, ClientState::Ready, Lang::En),
+        );
+        bridge.set_confirm_apply(true);
+        capture_at("vault-confirm-en", 1320, 1100);
+        bridge.set_confirm_apply(false);
+        crate::vault_view::show(
+            &bridge,
+            view.frame(&entries, me, ClientState::Busy, Lang::En),
+        );
+        capture_at("vault-blocked-en", 1320, 900);
+        let mut empty = VaultView::default();
+        crate::vault_view::show(
+            &bridge,
+            empty.frame(&[], "", ClientState::Offline, Lang::En),
+        );
+        capture_at("vault-empty-en", 1320, 800);
+        crate::vault_view::show(
+            &bridge,
+            view.frame(&entries, me, ClientState::Ready, Lang::En),
+        );
+        // Beside the Observatory, where the page gets narrow and stacks.
+        main.set_telemetry_enabled(true);
+        main.set_telemetry_split(true);
+        capture_at("vault-split-en", 1320, 1400);
+        main.set_telemetry_enabled(false);
+        main.set_vault_open(false);
+        main.set_stats_open(true);
+        window.set_size(PhysicalSize::new(width, height));
     }
     if only.is_empty() || only.contains("champ-select") {
         app.set_demo_phase("ChampSelect");

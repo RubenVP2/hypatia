@@ -1,0 +1,636 @@
+// Settings Vault page: game settings and hotkeys of any number of accounts, saved on this PC,
+// applied to the account signed in. Rust (`vault_view.rs`) fills `VaultBridge` from
+// `hypatia_core::game_settings`; reading the client, writing it and the file dialogs happen there.
+
+import { Theme, Type, Space } from "theme.slint";
+import { Card, Divider, SectionLabel, Action, SettingRow } from "parts.slint";
+
+// One vault entry in the list.
+export struct VaultItem {
+    id: string,
+    // The name, else the account.
+    title: string,
+    account: string,
+    // "2026-12-12 21:03 UTC · 97 settings · 190 hotkeys".
+    detail: string,
+    backup: bool,
+    // The entry "Save" refreshes for its account.
+    follows: bool,
+    // Saved from the account signed in now.
+    signed-in: bool,
+}
+
+// One setting an apply would change: "Volume · MasterVolume", "100 %" → "69 %".
+export struct VaultChange {
+    label: string,
+    from: string,
+    to: string,
+}
+
+export global VaultBridge {
+    // Riot ID of the account signed in, "" when none.
+    in property <string> account;
+    // Saving, previewing and applying are possible now (client up, no champ select, no game).
+    in property <bool> can-write;
+    // Why they are not, when they are not.
+    in property <string> note;
+    // The signed-in account already has its own entry ("Update" rather than "Save").
+    in property <bool> account-saved;
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> failed;
+
+    in-out property <string> search: "";
+    in property <[VaultItem]> items;
+    in property <[VaultItem]> backups;
+    // Entries before the search filter, backups aside.
+    in property <int> total;
+
+    in property <string> selected;
+    // The selected entry; `id` "" when none.
+    in property <VaultItem> current;
+    in-out property <string> name-draft;
+    in property <string> current-name;
+    in-out property <bool> apply-game: true;
+    in-out property <bool> apply-input: true;
+    // 0 nothing to show, 1 reading the account, 2 ready, 3 message only.
+    in property <int> preview-state;
+    in property <string> preview-text;
+    in property <[VaultChange]> changes;
+    in property <int> hidden-changes;
+    in-out property <bool> confirm-apply;
+    in-out property <bool> confirm-delete;
+
+    callback search-edited(string);
+    callback select(string);
+    callback save-account();
+    callback save-new();
+    callback rename(string, string);
+    callback delete(string);
+    callback apply(string, bool, bool);
+    callback parts-changed();
+    callback export-one(string);
+    callback export-all();
+    callback import();
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong: false;
+    height: 18px;
+    width: badge-text.preferred-width + 10px;
+    border-radius: Theme.radius-sm;
+    background: root.strong ? Theme.signal-soft : Theme.panel-raised;
+    border-width: 1px;
+    border-color: root.strong ? Theme.signal : Theme.rule-strong;
+    badge-text := Text {
+        text: root.text;
+        color: root.strong ? Theme.signal-text : Theme.muted;
+        font-family: Type.mono-family;
+        font-size: Type.label;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component VaultRow inherits Rectangle {
+    in property <VaultItem> item;
+    in property <bool> selected;
+    callback clicked();
+    min-height: row-body.preferred-height;
+    border-radius: Theme.radius-sm;
+    background: root.selected ? Theme.panel-raised : (touch.has-hover ? Theme.panel : Theme.ground);
+    border-width: 1px;
+    border-color: root.selected ? Theme.signal : Theme.rule;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    row-body := VerticalLayout {
+        padding: Space.sm;
+        padding-left: Space.md;
+        spacing: Space.xxs;
+        HorizontalLayout {
+            spacing: Space.xs;
+            alignment: start;
+            Text {
+                text: root.item.title;
+                color: Theme.text;
+                font-size: Type.body;
+                font-weight: 700;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.item.signed-in && root.item.follows && !root.item.backup: Badge {
+                y: (parent.height - self.height) / 2;
+                text: @tr("SIGNED IN");
+                strong: true;
+            }
+            if root.item.backup: Badge {
+                y: (parent.height - self.height) / 2;
+                text: @tr("BACKUP");
+            }
+        }
+        if root.item.title != root.item.account && root.item.account != "": Text {
+            text: root.item.account;
+            color: Theme.muted;
+            font-size: Type.small;
+            overflow: elide;
+        }
+        Text {
+            text: root.item.detail;
+            color: Theme.muted;
+            font-size: Type.label;
+            overflow: elide;
+        }
+    }
+}
+
+component SearchBox inherits Rectangle {
+    height: 32px;
+    background: Theme.backdrop;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: search-input.has-focus ? Theme.text : Theme.rule-strong;
+    Path {
+        x: 10px;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 10.5 4 A 6.5 6.5 0 1 0 10.51 4 Z M 15.5 15.5 L 20 20";
+        stroke: Theme.muted;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+    if VaultBridge.search == "": Text {
+        x: 32px;
+        height: 100%;
+        text: @tr("Search a name or an account");
+        color: Theme.muted;
+        font-size: Type.small;
+        vertical-alignment: center;
+    }
+    search-input := TextInput {
+        x: 32px;
+        width: parent.width - 40px;
+        height: 100%;
+        single-line: true;
+        text <=> VaultBridge.search;
+        accessible-label: @tr("Search a name or an account");
+        color: Theme.text;
+        font-size: Type.small;
+        vertical-alignment: center;
+        edited => { VaultBridge.search-edited(self.text); }
+    }
+}
+
+component VaultList inherits VerticalLayout {
+    spacing: Space.sm;
+    alignment: start;
+
+    SearchBox { }
+
+    SectionLabel {
+        text: @tr("ENTRIES ({0})", VaultBridge.total);
+    }
+
+    if VaultBridge.total == 0: Text {
+        text: @tr("Nothing saved yet. Sign in to an account and save it: its settings land here.");
+        color: Theme.muted;
+        font-size: Type.small;
+        wrap: word-wrap;
+    }
+    if VaultBridge.total > 0 && VaultBridge.items.length == 0: Text {
+        text: @tr("No entry matches this search.");
+        color: Theme.muted;
+        font-size: Type.small;
+    }
+
+    for item in VaultBridge.items: VaultRow {
+        item: item;
+        selected: VaultBridge.selected == item.id;
+        clicked => { VaultBridge.select(item.id); }
+    }
+
+    if VaultBridge.backups.length > 0: VerticalLayout {
+        spacing: Space.sm;
+        padding-top: Space.sm;
+        SectionLabel { text: @tr("BACKUPS"); }
+        Text {
+            text: @tr("Taken before each apply, the five most recent.");
+            color: Theme.muted;
+            font-size: Type.label;
+            wrap: word-wrap;
+        }
+        for item in VaultBridge.backups: VaultRow {
+            item: item;
+            selected: VaultBridge.selected == item.id;
+            clicked => { VaultBridge.select(item.id); }
+        }
+    }
+}
+
+component VaultDetail inherits VerticalLayout {
+    alignment: start;
+
+    if VaultBridge.current.id == "": Card {
+        VerticalLayout {
+            padding: Space.xl;
+            spacing: Space.sm;
+            Text {
+                text: @tr("Pick an entry");
+                color: Theme.text;
+                font-size: Type.name;
+                font-weight: 800;
+            }
+            Text {
+                text: @tr("Its settings, what applying it would change on the account signed in, and its actions show here.");
+                color: Theme.muted;
+                font-size: Type.small;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    if VaultBridge.current.id != "": Card {
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+
+            // Name: the player's own label for the entry.
+            VerticalLayout {
+                spacing: Space.xs;
+                SectionLabel { text: @tr("NAME"); }
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        background: Theme.backdrop;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: name-input.has-focus ? Theme.text : Theme.rule-strong;
+                        if VaultBridge.name-draft == "": Text {
+                            x: 10px;
+                            height: 100%;
+                            text: VaultBridge.current.account != "" ? VaultBridge.current.account : @tr("Give it a name");
+                            color: Theme.muted;
+                            font-size: Type.body;
+                            vertical-alignment: center;
+                        }
+                        name-input := TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: 100%;
+                            single-line: true;
+                            text <=> VaultBridge.name-draft;
+                            accessible-label: @tr("Entry name");
+                            color: Theme.text;
+                            font-size: Type.body;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            accepted => { VaultBridge.rename(VaultBridge.current.id, self.text); }
+                        }
+                    }
+                    Action {
+                        text: @tr("Rename");
+                        enabled: VaultBridge.name-draft != VaultBridge.current-name && !VaultBridge.busy;
+                        clicked => { VaultBridge.rename(VaultBridge.current.id, VaultBridge.name-draft); }
+                    }
+                }
+                Text {
+                    text: VaultBridge.current.account != ""
+                        ? @tr("Saved from {0} · {1}", VaultBridge.current.account, VaultBridge.current.detail)
+                        : VaultBridge.current.detail;
+                    color: Theme.muted;
+                    font-size: Type.small;
+                    wrap: word-wrap;
+                }
+            }
+
+            Divider { }
+            SectionLabel { text: @tr("WHAT TO APPLY"); }
+            VerticalLayout {
+                spacing: Space.xs;
+                SettingRow {
+                    title: @tr("Game settings");
+                    detail: @tr("Interface, sound, camera and gameplay options.");
+                    checked: VaultBridge.apply-game;
+                    toggled => {
+                        VaultBridge.apply-game = !VaultBridge.apply-game;
+                        VaultBridge.confirm-apply = false;
+                        VaultBridge.parts-changed();
+                    }
+                }
+                SettingRow {
+                    title: @tr("Hotkeys");
+                    detail: @tr("Spells, items, pings, camera and shop keys.");
+                    checked: VaultBridge.apply-input;
+                    toggled => {
+                        VaultBridge.apply-input = !VaultBridge.apply-input;
+                        VaultBridge.confirm-apply = false;
+                        VaultBridge.parts-changed();
+                    }
+                }
+            }
+
+            Divider { }
+            SectionLabel {
+                text: VaultBridge.account != ""
+                    ? @tr("WHAT CHANGES ON {0}", VaultBridge.account)
+                    : @tr("WHAT CHANGES");
+            }
+            if VaultBridge.preview-state == 1: Text {
+                text: @tr("Reading the account's current settings…");
+                color: Theme.muted;
+                font-size: Type.small;
+            }
+            if VaultBridge.preview-state >= 2 && VaultBridge.preview-text != "": Text {
+                text: VaultBridge.preview-text;
+                color: Theme.text;
+                font-size: Type.small;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if VaultBridge.preview-state == 2 && VaultBridge.changes.length > 0: Rectangle {
+                background: Theme.backdrop;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.rule;
+                VerticalLayout {
+                    padding: Space.sm;
+                    padding-left: Space.md;
+                    spacing: Space.xxs;
+                    for change in VaultBridge.changes: HorizontalLayout {
+                        spacing: Space.sm;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: change.label;
+                            color: Theme.muted;
+                            font-family: Type.mono-family;
+                            font-size: Type.label;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: change.from;
+                            color: Theme.muted;
+                            font-family: Type.mono-family;
+                            font-size: Type.label;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "→";
+                            color: Theme.muted;
+                            font-size: Type.label;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: change.to;
+                            color: Theme.text;
+                            font-family: Type.mono-family;
+                            font-size: Type.label;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if VaultBridge.hidden-changes > 0: Text {
+                        text: @tr("and {0} more", VaultBridge.hidden-changes);
+                        color: Theme.muted;
+                        font-size: Type.label;
+                    }
+                }
+            }
+
+            if !VaultBridge.confirm-apply: HorizontalLayout {
+                spacing: Space.sm;
+                alignment: start;
+                Action {
+                    primary: true;
+                    text: VaultBridge.account != ""
+                        ? @tr("Apply to {0}", VaultBridge.account)
+                        : @tr("Apply to the account signed in");
+                    // The list of what changes comes first.
+                    enabled: VaultBridge.can-write && !VaultBridge.busy && VaultBridge.preview-state == 2
+                        && (VaultBridge.apply-game || VaultBridge.apply-input);
+                    clicked => {
+                        VaultBridge.confirm-delete = false;
+                        VaultBridge.confirm-apply = true;
+                    }
+                }
+            }
+            if VaultBridge.confirm-apply: Rectangle {
+                background: Theme.signal-soft;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.signal;
+                VerticalLayout {
+                    padding: Space.md;
+                    spacing: Space.sm;
+                    Text {
+                        text: VaultBridge.account != ""
+                            ? @tr("Replace the settings of {0} with this entry? Its current settings are kept as a backup first, so you can go back to them.", VaultBridge.account)
+                            : @tr("Replace the settings of the account signed in with this entry? Its current settings are kept as a backup first, so you can go back to them.");
+                        color: Theme.text;
+                        font-size: Type.small;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        alignment: start;
+                        Action {
+                            primary: true;
+                            text: @tr("Apply");
+                            enabled: VaultBridge.can-write && !VaultBridge.busy && VaultBridge.preview-state == 2;
+                            clicked => {
+                                VaultBridge.confirm-apply = false;
+                                VaultBridge.apply(VaultBridge.current.id, VaultBridge.apply-game, VaultBridge.apply-input);
+                            }
+                        }
+                        Action {
+                            text: @tr("Cancel");
+                            clicked => { VaultBridge.confirm-apply = false; }
+                        }
+                    }
+                }
+            }
+
+            Divider { }
+            if !VaultBridge.confirm-delete: HorizontalLayout {
+                spacing: Space.sm;
+                alignment: start;
+                if !VaultBridge.current.backup: Action {
+                    text: @tr("Export…");
+                    enabled: !VaultBridge.busy;
+                    clicked => { VaultBridge.export-one(VaultBridge.current.id); }
+                }
+                Action {
+                    text: @tr("Delete");
+                    enabled: !VaultBridge.busy;
+                    clicked => {
+                        VaultBridge.confirm-apply = false;
+                        VaultBridge.confirm-delete = true;
+                    }
+                }
+            }
+            if VaultBridge.confirm-delete: VerticalLayout {
+                spacing: Space.sm;
+                Text {
+                    text: @tr("Delete this entry from the vault? This cannot be undone, unless you exported it.");
+                    color: Theme.danger;
+                    font-size: Type.small;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    alignment: start;
+                    Action {
+                        text: @tr("Delete");
+                        clicked => {
+                            VaultBridge.confirm-delete = false;
+                            VaultBridge.delete(VaultBridge.current.id);
+                        }
+                    }
+                    Action {
+                        text: @tr("Cancel");
+                        clicked => { VaultBridge.confirm-delete = false; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component VaultPage inherits Rectangle {
+    in property <bool> compact: false;
+
+    flick := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: body.preferred-height;
+
+        body := VerticalLayout {
+            width: flick.width;
+            padding: Theme.gutter;
+            spacing: Space.lg;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Space.md;
+                alignment: stretch;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: Space.xxs;
+                    Text {
+                        text: @tr("SETTINGS VAULT");
+                        color: Theme.text;
+                        font-family: Type.display-family;
+                        font-size: Type.headline;
+                        font-weight: 800;
+                        letter-spacing: 0.4px;
+                    }
+                    Text {
+                        text: @tr("Game settings and hotkeys of your accounts, kept on this PC. Apply any of them to the account signed in. Screen resolution and window mode stay with the PC.");
+                        color: Theme.muted;
+                        font-size: Type.small;
+                        wrap: word-wrap;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Space.xs;
+                    alignment: end;
+                    Action {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Import…");
+                        enabled: !VaultBridge.busy;
+                        clicked => { VaultBridge.import(); }
+                    }
+                    Action {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Export all…");
+                        enabled: !VaultBridge.busy && VaultBridge.total > 0;
+                        clicked => { VaultBridge.export-all(); }
+                    }
+                }
+            }
+
+            // The account signed in and its two save actions.
+            Card {
+                HorizontalLayout {
+                    padding: Space.md;
+                    padding-left: Space.lg;
+                    spacing: Space.md;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: Space.xxs;
+                        SectionLabel { text: @tr("SIGNED IN"); }
+                        Text {
+                            text: VaultBridge.account != "" ? VaultBridge.account : @tr("No League account signed in");
+                            color: VaultBridge.account != "" ? Theme.text : Theme.muted;
+                            font-size: Type.name;
+                            font-weight: 800;
+                            overflow: elide;
+                        }
+                        if VaultBridge.note != "": Text {
+                            text: VaultBridge.note;
+                            color: Theme.signal-text;
+                            font-size: Type.small;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: Space.xs;
+                        Action {
+                            primary: true;
+                            enabled: VaultBridge.can-write && !VaultBridge.busy;
+                            text: VaultBridge.busy
+                                ? @tr("Working…")
+                                : (VaultBridge.account-saved ? @tr("Update its entry") : @tr("Save this account"));
+                            clicked => { VaultBridge.save-account(); }
+                        }
+                        Action {
+                            enabled: VaultBridge.can-write && !VaultBridge.busy;
+                            text: @tr("Save as a new entry");
+                            clicked => { VaultBridge.save-new(); }
+                        }
+                    }
+                }
+            }
+
+            if VaultBridge.status != "": Text {
+                text: VaultBridge.status;
+                color: VaultBridge.failed ? Theme.danger : Theme.text;
+                font-size: Type.small;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+
+            if !root.compact: HorizontalLayout {
+                spacing: Space.lg;
+                alignment: stretch;
+                VaultList {
+                    width: 320px;
+                }
+                VaultDetail {
+                    horizontal-stretch: 1;
+                }
+            }
+            if root.compact: VerticalLayout {
+                spacing: Space.lg;
+                VaultList { }
+                VaultDetail { }
+            }
+        }
+    }
+}

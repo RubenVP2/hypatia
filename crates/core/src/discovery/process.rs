@@ -130,6 +130,19 @@ pub fn classify_source(name: &str) -> Option<SourceId> {
     None
 }
 
+/// True when `League of Legends.exe` runs right now, from a fresh read of the process table
+/// (names only), for a check that cannot wait for the next discovery scan. Fails closed: when
+/// the process table cannot be read, it answers `true`.
+pub fn game_process_running() -> bool {
+    let Ok(mut sys) = System::new() else {
+        return true;
+    };
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    sys.processes()
+        .values()
+        .any(|p| classify_source(&p.name().to_string_lossy()) == Some(SourceId::LiveGame))
+}
+
 /// Lists Riot-related processes and extracts the LeagueClientUx command-line arguments.
 ///
 /// Pass 1 refreshes only the process table (names), which is a single cheap system call.

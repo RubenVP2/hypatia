@@ -9,6 +9,7 @@ import {
     SightingRow, PitRow, ModalSheet,
 } from "parts.slint";
 import { StatsPage, StatsBridge } from "stats.slint";
+import { VaultPage, VaultBridge } from "vault.slint";
 import { HelperView, DraftHelperPanel } from "helper.slint";
 import "fonts/Overpass-Regular.ttf";
 import "fonts/Overpass-SemiBold.ttf";
@@ -17,7 +18,7 @@ import "fonts/BarlowCondensed-Bold.ttf";
 import "fonts/BarlowCondensed-ExtraBold.ttf";
 import "fonts/OverpassMono.ttf";
 
-export { Theme, ClientArt, StatsBridge }
+export { Theme, ClientArt, StatsBridge, VaultBridge }
 
 // Which companion screen the client's gameflow phase maps to. Set from Rust.
 export enum Screen {
@@ -76,6 +77,7 @@ export struct UpdateView {
     status: string,
     failed: bool,
 }
+
 
 // Live self-footprint metrics sampled only while the Performance sheet is open.
 export struct PerfMetrics {
@@ -2655,6 +2657,10 @@ export component MainWindow inherits Window {
     callback answer-update-check(bool);
     callback install-update();
 
+    // Settings Vault page in the companion stage (`vault.slint`).
+    in-out property <bool> vault-open: false;
+    callback open-vault();
+
     callback toggle-remote-panel();
     callback rotate-remote-token();
     callback disable-remote();
@@ -2759,10 +2765,11 @@ export component MainWindow inherits Window {
                 RailNavItem {
                     label: @tr("Companion");
                     icon-path: "M 3 12 L 12 3 L 21 12 M 5 10 V 20 H 19 V 10";
-                    active: (!root.telemetry-enabled || root.telemetry-split) && !root.remote-panel-open && !root.stats-open;
+                    active: (!root.telemetry-enabled || root.telemetry-split) && !root.remote-panel-open && !root.stats-open && !root.vault-open;
                     clicked => {
                         root.remote-panel-open = false;
                         root.stats-open = false;
+                        root.vault-open = false;
                         if (root.telemetry-enabled && !root.telemetry-split) {
                             root.telemetry-split = true;
                         }
@@ -2775,6 +2782,7 @@ export component MainWindow inherits Window {
                     active: root.stats-open && (!root.telemetry-enabled || root.telemetry-split) && !root.remote-panel-open;
                     clicked => {
                         root.remote-panel-open = false;
+                        root.vault-open = false;
                         if (root.telemetry-enabled && !root.telemetry-split) {
                             root.telemetry-split = true;
                         }
@@ -2802,6 +2810,20 @@ export component MainWindow inherits Window {
                         ? root.remote-clients + " ON"
                         : (root.remote-enabled ? "QR" : (root.remote-paused ? "PAUSE" : "OFF"));
                     clicked => { root.toggle-remote-panel(); }
+                }
+
+                RailNavItem {
+                    label: @tr("Settings vault");
+                    icon-path: "M 4 6 H 20 V 20 H 4 Z M 4 10 H 20 M 12 13 V 17 M 9 3 H 15";
+                    active: root.vault-open && (!root.telemetry-enabled || root.telemetry-split) && !root.remote-panel-open;
+                    clicked => {
+                        root.remote-panel-open = false;
+                        root.settings-open = false;
+                        if (root.telemetry-enabled && !root.telemetry-split) {
+                            root.telemetry-split = true;
+                        }
+                        root.open-vault();
+                    }
                 }
 
                 RailNavItem {
@@ -3048,12 +3070,17 @@ export component MainWindow inherits Window {
                         min-width: 340px;
                         property <bool> is-compact: self.width < 680px;
 
-                        if root.stats-open: StatsPage {
+                        if root.vault-open: VaultPage {
                             width: 100%;
                             height: 100%;
                             compact: stage.is-compact;
                         }
-                        if !root.stats-open && root.view != Screen.champ-select && root.view != Screen.in-game && root.view != Screen.results: WaitScreen {
+                        if root.stats-open && !root.vault-open: StatsPage {
+                            width: 100%;
+                            height: 100%;
+                            compact: stage.is-compact;
+                        }
+                        if !root.stats-open && !root.vault-open && root.view != Screen.champ-select && root.view != Screen.in-game && root.view != Screen.results: WaitScreen {
                             width: 100%;
                             height: 100%;
                             wait: root.wait;
@@ -3072,7 +3099,7 @@ export component MainWindow inherits Window {
                             toggle-remote-panel => { root.toggle-remote-panel(); }
                             toggle-demo => { root.toggle-demo(); }
                         }
-                        if !root.stats-open && root.view == Screen.champ-select: ChampSelectScreen {
+                        if !root.stats-open && !root.vault-open && root.view == Screen.champ-select: ChampSelectScreen {
                             width: 100%;
                             height: 100%;
                             cs: root.champ;
@@ -3081,14 +3108,14 @@ export component MainWindow inherits Window {
                             compact: stage.is-compact;
                             open-link(url) => { root.open-link(url); }
                         }
-                        if !root.stats-open && root.view == Screen.in-game: LiveScreen {
+                        if !root.stats-open && !root.vault-open && root.view == Screen.in-game: LiveScreen {
                             width: 100%;
                             height: 100%;
                             live: root.live;
                             clock-seconds: root.clock-seconds;
                             compact: stage.is-compact;
                         }
-                        if !root.stats-open && root.view == Screen.results: EndScreen {
+                        if !root.stats-open && !root.vault-open && root.view == Screen.results: EndScreen {
                             width: 100%;
                             height: 100%;
                             end: root.end;

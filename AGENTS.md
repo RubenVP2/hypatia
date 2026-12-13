@@ -13,7 +13,7 @@ Local, read-only League of Legends companion in Rust + Slint. Crates: `shared` (
 
 Trust is the product. Every change keeps these true:
 
-- Riot access is `GET` plus passive WebSocket subscriptions through `ReadOnlyRiotClient`. The only writes are `RemoteCommand` variants, run by `LcuActionClient` after an explicit tap on the paired phone.
+- Riot access is `GET` plus passive WebSocket subscriptions through `ReadOnlyRiotClient`. The only writes go through `LcuActionClient`, each after an explicit click: `RemoteCommand` variants tapped on the paired phone, and the Settings Vault's three calls (`game_settings::write_calls`) confirmed on its desktop page.
 - Data comes from local Riot APIs on `127.0.0.1`; fonts and assets ship in the binary. Traffic stays on loopback and the paired LAN, except two opt-in features that carry no identity: Online stats (`Settings::online_stats`) and the Update Check (`Settings::update_check`, GitHub releases only, installs signed archives on a click).
 - Ranked Solo/Duo teammates stay exactly as anonymized as Riot leaves them.
 - Secrets pass through `redaction` and stay masked until the user reveals them in the Observatory.
@@ -23,7 +23,7 @@ Trust is the product. Every change keeps these true:
 
 Strings have three homes, each with its own mechanism:
 
-- **Slint UI**: write `@tr("English")`. Then, from `crates/desktop`, regenerate the template with `slint-tr-extractor ui/app.slint ui/parts.slint ui/theme.slint ui/stats.slint ui/helper.slint -o lang/hypatia.pot`, and add the French `msgstr` to `lang/fr/LC_MESSAGES/hypatia.po` by hand (no `msgmerge` here). Each entry carries a `msgctxt` equal to its Slint component name; copy it with the `msgid`.
+- **Slint UI**: write `@tr("English")`. Then, from `crates/desktop`, regenerate the template with `slint-tr-extractor ui/app.slint ui/parts.slint ui/theme.slint ui/stats.slint ui/helper.slint ui/vault.slint -o lang/hypatia.pot`, and add the French `msgstr` to `lang/fr/LC_MESSAGES/hypatia.po` by hand (no `msgmerge` here). Each entry carries a `msgctxt` equal to its Slint component name; copy it with the `msgid`.
 - **Rust** (errors, labels, alerts): `lang.pick("English", "Français")`.
 - **Mobile page**: add the key under both `en` and `fr` in the `I18N` object of `remote_ui.html`, read with `t(key)`.
 

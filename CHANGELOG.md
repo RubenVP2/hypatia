@@ -5,6 +5,7 @@ by [release-plz](https://release-plz.dev). Versions follow [Semantic Versioning]
 
 ## [Unreleased]
 
+
 ## [0.9.0](https://github.com/RubenVP2/hypatia/compare/v0.8.0...v0.9.0) - 2026-12-13
 
 ### Added

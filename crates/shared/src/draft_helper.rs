@@ -767,7 +767,7 @@ fn build_pick_suggestions(
             {
                 continue;
             }
-            let wr = (c.games > 0).then(|| c.wins as f32 / c.games as f32);
+            let wr = (c.games > 0).then_some(c.wins as f32 / c.games as f32);
             by_id.insert(
                 c.champion_id,
                 HelperPickSuggestion {

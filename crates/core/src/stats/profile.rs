@@ -120,7 +120,7 @@ pub fn group_sessions(games: &[&PlayerGame]) -> Vec<SessionGroup> {
                 score_count += 1;
             }
         }
-        group.avg_score = (score_count > 0).then(|| score_sum as f32 / score_count as f32);
+        group.avg_score = (score_count > 0).then_some(score_sum as f32 / score_count as f32);
     }
     groups
 }
